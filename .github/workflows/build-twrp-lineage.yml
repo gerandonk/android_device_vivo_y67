@@ -62,8 +62,8 @@ jobs:
 
           echo "=== Applying official patches ==="
           cd ~/twrp/device/vivo/y67/patches
-          chmod +x apply-patch.sh
-          ./apply-patch.sh
+          chmod +x apply-patches.sh
+          ./apply-patches.sh
 
           echo "=== Inspect custom mkbootimg & fstab ==="
           cat ~/twrp/device/vivo/y67/tools/mkbootimg.mk || true
