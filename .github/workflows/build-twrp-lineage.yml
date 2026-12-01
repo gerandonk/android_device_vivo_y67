@@ -68,8 +68,8 @@ jobs:
             done
           fi
 
-          echo "=== Fixing SELinux policy v29 ioctl extendedpermissions ==="
-          find ~/twrp/system/sepolicy ~/twrp/device/vivo/y67 -type f \( -name "*.te" -o -name "*.cil" \) -exec sed -i '/allowxperm/d' {} + 2>/dev/null || true
+          echo "=== Fixing SELinux policy v29 multi-line allowxperm ==="
+          find ~/twrp/system/sepolicy ~/twrp/device/vivo/y67 -type f \( -name "*.te" -o -name "*.cil" \) -exec sed -i '/allowxperm/,/;/d' {} + 2>/dev/null || true
 
       - name: Build recovery
         run: |
