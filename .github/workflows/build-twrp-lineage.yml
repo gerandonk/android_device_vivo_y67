@@ -1,0 +1,82 @@
+name: Build TWRP (Vivo Y67)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    steps:
+      - name: Free up disk space safely
+        run: |
+          echo "=== Disk space before cleanup ==="
+          df -h
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          sudo apt-get clean
+          echo "=== Disk space after cleanup ==="
+          df -h
+
+      - name: Checkout device tree repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bc bison build-essential curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libtinfo5 libsdl1.2-dev libssl-dev libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev openjdk-8-jdk python2 python3
+          sudo ln -sf /usr/bin/python2 /usr/bin/python
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+
+      - name: Configure git and install repo
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+          git config --global color.ui false
+          mkdir -p ~/bin
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+x ~/bin/repo
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Sync TWRP source
+        run: |
+          mkdir -p ~/twrp && cd ~/twrp
+          repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_omni.git -b twrp-7.1
+          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
+          rm -rf ~/twrp/.repo/projects ~/twrp/.repo/project-objects
+          df -h
+
+      - name: Add device tree
+        run: |
+          mkdir -p ~/twrp/device/vivo/y67
+          cp -r "${{ github.workspace }}/." ~/twrp/device/vivo/y67/
+          rm -rf ~/twrp/device/vivo/y67/.git ~/twrp/device/vivo/y67/.github
+
+      - name: Check patches folder (Optional info)
+        run: |
+          ls -la ~/twrp/device/vivo/y67/patches || true
+
+      - name: Build recovery
+        run: |
+          cd ~/twrp
+          export LC_ALL=C
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export USE_CCACHE=0
+          source build/envsetup.sh
+          lunch omni_y67-eng || breakfast y67
+          mka recoveryimage -j$(nproc --all)
+
+      - name: Check output recovery image
+        run: |
+          cd ~/twrp/out/target/product/y67
+          ls -lh recovery.img
+
+      - name: Upload recovery.img
+        uses: actions/upload-artifact@v4
+        with:
+          name: twrp-vivo-y67
+          path: ~/twrp/out/target/product/y67/recovery.img
