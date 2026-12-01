@@ -52,13 +52,24 @@ jobs:
           rm -rf ~/twrp/.repo/projects ~/twrp/.repo/project-objects
           df -h
 
-      - name: Add device tree
+      - name: Add device tree and apply patches
         run: |
           mkdir -p ~/twrp/device/vivo/y67
           cp -r "${{ github.workspace }}/." ~/twrp/device/vivo/y67/
           rm -rf ~/twrp/device/vivo/y67/.git ~/twrp/device/vivo/y67/.github
           [ ! -f ~/twrp/device/vivo/y67/device.mk ] && cp ~/twrp/device/vivo/y67/device_y67.mk ~/twrp/device/vivo/y67/device.mk
           echo "[]" > ~/twrp/device/vivo/y67/omni.dependencies
+
+          echo "=== Applying patches if any ==="
+          if [ -d ~/twrp/device/vivo/y67/patches ]; then
+            ls -la ~/twrp/device/vivo/y67/patches
+            for sh_file in ~/twrp/device/vivo/y67/patches/*.sh; do
+              [ -f "$sh_file" ] && (cd ~/twrp && bash "$sh_file") || true
+            done
+          fi
+
+          echo "=== Fixing SELinux policy v29 ioctl extendedpermissions ==="
+          find ~/twrp/system/sepolicy ~/twrp/device/vivo/y67 -type f \( -name "*.te" -o -name "*.cil" \) -exec sed -i '/allowxperm/d' {} + 2>/dev/null || true
 
       - name: Build recovery
         run: |
@@ -68,11 +79,9 @@ jobs:
           export LC_ALL=C
           export ALLOW_MISSING_DEPENDENCIES=true
           export USE_CCACHE=0
-          java -version
           source build/envsetup.sh
           lunch omni_y67-eng
           mka recoveryimage -j$(nproc --all)
-
 
       - name: Check output recovery image
         run: |
