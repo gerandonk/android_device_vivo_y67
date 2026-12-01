@@ -63,12 +63,16 @@ jobs:
       - name: Build recovery
         run: |
           cd ~/twrp
+          export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+          export PATH=$JAVA_HOME/bin:$PATH
           export LC_ALL=C
           export ALLOW_MISSING_DEPENDENCIES=true
           export USE_CCACHE=0
+          java -version
           source build/envsetup.sh
           lunch omni_y67-eng
           mka recoveryimage -j$(nproc --all)
+
 
       - name: Check output recovery image
         run: |
