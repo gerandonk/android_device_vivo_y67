@@ -108,7 +108,6 @@ POLICYVERS := 29
 # Crypto
 TW_INCLUDE_CRYPTO := true
 TW_INCLUDE_L_CRYPTO := true
-TW_INCLUDE_CRYPTO := true
 TW_CRYPTO_FS_TYPE := "ext4"
 TW_CRYPTO_MNT_POINT := "/data"
 TW_CRYPTO_FS_OPTIONS := "noatime,nosuid,nodev,noauto_da_alloc,discard"

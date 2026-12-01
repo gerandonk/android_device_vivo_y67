@@ -60,16 +60,14 @@ jobs:
           [ ! -f ~/twrp/device/vivo/y67/device.mk ] && cp ~/twrp/device/vivo/y67/device_y67.mk ~/twrp/device/vivo/y67/device.mk
           echo "[]" > ~/twrp/device/vivo/y67/omni.dependencies
 
-          echo "=== Applying patches if any ==="
-          if [ -d ~/twrp/device/vivo/y67/patches ]; then
-            ls -la ~/twrp/device/vivo/y67/patches
-            for sh_file in ~/twrp/device/vivo/y67/patches/*.sh; do
-              [ -f "$sh_file" ] && (cd ~/twrp && bash "$sh_file") || true
-            done
-          fi
+          echo "=== Applying official patches ==="
+          cd ~/twrp/device/vivo/y67/patches
+          chmod +x apply-patch.sh
+          ./apply-patch.sh
 
-          echo "=== Fixing SELinux policy v29 multi-line allowxperm ==="
-          find ~/twrp/system/sepolicy ~/twrp/device/vivo/y67 -type f \( -name "*.te" -o -name "*.cil" \) -exec sed -i '/allowxperm/,/;/d' {} + 2>/dev/null || true
+          echo "=== Inspect custom mkbootimg & fstab ==="
+          cat ~/twrp/device/vivo/y67/tools/mkbootimg.mk || true
+          cat ~/twrp/device/vivo/y67/recovery/root/etc/recovery.fstab || true
 
       - name: Build recovery
         run: |
