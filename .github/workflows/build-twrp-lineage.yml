@@ -1,57 +1,82 @@
-name: Build TWRP for Vivo Y67
+name: Build TWRP (Vivo Y67)
 
 on:
   workflow_dispatch:
 
 jobs:
   build:
-    name: Build TWRP Image
-    runs-on: ubuntu-20.04
-    
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
     steps:
-      - name: Maximize Build Space
-        uses: easimon/maximize-build-space@master
-        with:
-          root-reserve-mb: 1024
-          swap-size-mb: 8192
-          remove-dotnet: 'true'
-          remove-android: 'true'
-          remove-haskell: 'true'
-          remove-docker-images: 'true'
+      - name: Free up disk space safely
+        run: |
+          echo "=== Disk space before cleanup ==="
+          df -h
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          sudo apt-get clean
+          echo "=== Disk space after cleanup ==="
+          df -h
 
-      - name: Set up Build Environment
+      - name: Checkout device tree repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git-core gnupg flex bison build-essential zip curl zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses5-dev x11proto-core-dev libx11-dev tree lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc unzip jq bc ccache libssl-dev rsync python2 python-is-python2
+          sudo apt-get install -y --no-install-recommends bc bison build-essential curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libtinfo5 libsdl1.2-dev libssl-dev libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev openjdk-8-jdk python2 python3
+          sudo ln -sf /usr/bin/python2 /usr/bin/python
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+
+      - name: Configure git and install repo
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+          git config --global color.ui false
           mkdir -p ~/bin
-          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
           chmod a+x ~/bin/repo
-          git config --global user.name "BuildBot"
-          git config --global user.email "buildbot@github.com"
+          echo "$HOME/bin" >> $GITHUB_PATH
 
-      - name: Initialize and Sync TWRP Manifest
+      - name: Sync TWRP source
         run: |
-          mkdir workspace
-          cd workspace
-          ~/bin/repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_omni.git -b twrp-7.1 --depth=1
-          ~/bin/repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+          mkdir -p ~/twrp && cd ~/twrp
+          repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_omni.git -b twrp-7.1
+          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
+          rm -rf ~/twrp/.repo/projects ~/twrp/.repo/project-objects
+          df -h
 
-      - name: Clone Device Tree
+      - name: Add device tree
         run: |
-          cd workspace
-          git clone https://github.com/gerandonk/android_device_vivo_y67.git -b TWRP device/vivo/y67
+          mkdir -p ~/twrp/device/vivo/y67
+          cp -r "${{ github.workspace }}/." ~/twrp/device/vivo/y67/
+          rm -rf ~/twrp/device/vivo/y67/.git ~/twrp/device/vivo/y67/.github
 
-      - name: Build TWRP
+      - name: Check patches folder (Optional info)
         run: |
-          cd workspace
-          export ALLOW_MISSING_DEPENDENCIES=true
+          ls -la ~/twrp/device/vivo/y67/patches || true
+
+      - name: Build recovery
+        run: |
+          cd ~/twrp
           export LC_ALL=C
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export USE_CCACHE=0
           source build/envsetup.sh
-          lunch omni_y67-eng
+          lunch omni_y67-eng || breakfast y67
           mka recoveryimage -j$(nproc --all)
 
-      - name: Upload TWRP Image
+      - name: Check output recovery image
+        run: |
+          cd ~/twrp/out/target/product/y67
+          ls -lh recovery.img
+
+      - name: Upload recovery.img
         uses: actions/upload-artifact@v4
         with:
-          name: twrp-recovery-vivo-y67
-          path: workspace/out/target/product/y67/recovery.img
+          name: twrp-vivo-y67
+          path: ~/twrp/out/target/product/y67/recovery.img
