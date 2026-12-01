@@ -21,8 +21,10 @@ jobs:
           echo "=== Disk space after cleanup ==="
           df -h
 
-      - name: Checkout device tree repository
+      - name: Checkout TWRP branch
         uses: actions/checkout@v4
+        with:
+          ref: TWRP
 
       - name: Install dependencies
         run: |
@@ -55,10 +57,8 @@ jobs:
           mkdir -p ~/twrp/device/vivo/y67
           cp -r "${{ github.workspace }}/." ~/twrp/device/vivo/y67/
           rm -rf ~/twrp/device/vivo/y67/.git ~/twrp/device/vivo/y67/.github
-
-      - name: Check patches folder (Optional info)
-        run: |
-          ls -la ~/twrp/device/vivo/y67/patches || true
+          [ ! -f ~/twrp/device/vivo/y67/device.mk ] && cp ~/twrp/device/vivo/y67/device_y67.mk ~/twrp/device/vivo/y67/device.mk
+          echo "[]" > ~/twrp/device/vivo/y67/omni.dependencies
 
       - name: Build recovery
         run: |
@@ -67,7 +67,7 @@ jobs:
           export ALLOW_MISSING_DEPENDENCIES=true
           export USE_CCACHE=0
           source build/envsetup.sh
-          lunch omni_y67-eng || breakfast y67
+          lunch omni_y67-eng
           mka recoveryimage -j$(nproc --all)
 
       - name: Check output recovery image
