@@ -52,7 +52,7 @@ jobs:
           rm -rf ~/twrp/.repo/projects ~/twrp/.repo/project-objects
           df -h
 
-      - name: Add device tree and apply patches
+      - name: Add device tree and fix policy version
         run: |
           mkdir -p ~/twrp/device/vivo/y67
           cp -r "${{ github.workspace }}/." ~/twrp/device/vivo/y67/
@@ -60,10 +60,8 @@ jobs:
           [ ! -f ~/twrp/device/vivo/y67/device.mk ] && cp ~/twrp/device/vivo/y67/device_y67.mk ~/twrp/device/vivo/y67/device.mk
           echo "[]" > ~/twrp/device/vivo/y67/omni.dependencies
 
-          echo "=== Applying official patches ==="
-          cd ~/twrp/device/vivo/y67/patches
-          chmod +x apply-patches.sh
-          ./apply-patches.sh
+          echo "=== Updating POLICYVERS to 30 for twrp-7.1 compatibility ==="
+          sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/twrp/device/vivo/y67/BoardConfig.mk
 
           echo "=== Inspect custom mkbootimg & fstab ==="
           cat ~/twrp/device/vivo/y67/tools/mkbootimg.mk || true
