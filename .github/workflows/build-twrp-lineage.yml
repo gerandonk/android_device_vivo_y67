@@ -1,4 +1,4 @@
-name: Universal Fix TWRP 3.7.0 (Vivo Y67)
+name: Build Complete All-in-One TWRP 3.7.0 (Vivo Y67)
 
 on:
   workflow_dispatch:
@@ -17,19 +17,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends curl unzip
 
-      - name: Apply Universal ZIP & GApps Compatibility Fix
+      - name: Inject Static BusyBox 64-bit, Exact Fstab & Universal Fixes
         run: |
           mkdir -p ~/patch_twrp && cd ~/patch_twrp
           cp "${{ github.workspace }}/twrp_hovatek.img" hovatek.img
 
+          # 1. Unduh magiskboot untuk bongkar-pasang ramdisk
           MAGISK_URL="https://github.com/topjohnwu/Magisk/releases/download/v26.4/Magisk-v26.4.apk"
           curl -fL "$MAGISK_URL" -o magisk.zip
           unzip -p magisk.zip lib/x86_64/libmagiskboot.so > magiskboot
           chmod +x magiskboot
 
+          # 2. Unduh BusyBox statis 64-bit (aarch64) resmi untuk recovery
+          BUSYBOX_URL="https://raw.githubusercontent.com/SahrulGunawan-ID/busybox-static-binaries/master/busybox-arm64"
+          curl -fL "$BUSYBOX_URL" -o busybox-aarch64
+          chmod 755 busybox-aarch64
+
           ./magiskboot unpack -h hovatek.img
 
-          # 1. Buat twrp.fstab eksak untuk Vivo Y67
+          # 3. Suntikkan /sbin/busybox (dan pintasan /sbin/busybox-arm untuk OpenGApps)
+          ./magiskboot cpio ramdisk.cpio "add 0755 sbin/busybox busybox-aarch64"
+          ./magiskboot cpio ramdisk.cpio "add 0755 sbin/busybox-arm busybox-aarch64"
+
+          # 4. Buat twrp.fstab eksak untuk Vivo Y67 (mmcblk0p*)
           cat << 'EOF' > exact_twrp.fstab
           # mount point   fstype   device                  device2              flags
           /boot           emmc     /dev/block/mmcblk0p25                        flags=display="Boot";backup=1;flashimg=1
@@ -51,7 +61,7 @@ jobs:
           ./magiskboot cpio ramdisk.cpio "rm etc/recovery.fstab" 2>/dev/null || true
           ./magiskboot cpio ramdisk.cpio "add 0644 etc/twrp.fstab exact_twrp.fstab"
 
-          # 2. Buat wrapper /sbin/make_ext4fs agar ZIP ROM lama tidak error
+          # 5. Buat wrapper /sbin/make_ext4fs memakai mke2fs
           cat << 'EOF' > make_ext4fs_wrapper
           #!/sbin/sh
           for last; do true; done
@@ -59,7 +69,7 @@ jobs:
           EOF
           ./magiskboot cpio ramdisk.cpio "add 0755 sbin/make_ext4fs make_ext4fs_wrapper"
 
-          # 3. Selaraskan properti perangkat & versi SDK ke Android 7.1.2 (SDK 25)
+          # 6. Selaraskan identitas perangkat & SDK ke Android 7.1.2 (y67 / PD1612)
           ./magiskboot cpio ramdisk.cpio "extract prop.default prop_orig.default" 2>/dev/null || true
           ./magiskboot cpio ramdisk.cpio "extract default.prop def_orig.prop" 2>/dev/null || true
           for pfile in prop_orig.default def_orig.prop; do
@@ -76,11 +86,12 @@ jobs:
           [ -f prop_orig.default ] && ./magiskboot cpio ramdisk.cpio "add 0644 prop.default prop_orig.default"
           [ -f def_orig.prop ] && ./magiskboot cpio ramdisk.cpio "add 0644 default.prop def_orig.prop"
 
-          ./magiskboot repack hovatek.img twrp-3.7.0-y67-universal.img
-          ls -lh twrp-3.7.0-y67-universal.img
+          # 7. Bungkus ulang image
+          ./magiskboot repack hovatek.img twrp-3.7.0-y67-all-in-one.img
+          ls -lh twrp-3.7.0-y67-all-in-one.img
 
-      - name: Upload Universal Patched TWRP
+      - name: Upload All-in-One TWRP
         uses: actions/upload-artifact@v4
         with:
-          name: twrp-3.7.0-vivo-y67-universal
-          path: ~/patch_twrp/twrp-3.7.0-y67-universal.img
+          name: twrp-3.7.0-vivo-y67-all-in-one
+          path: ~/patch_twrp/twrp-3.7.0-y67-all-in-one.img
