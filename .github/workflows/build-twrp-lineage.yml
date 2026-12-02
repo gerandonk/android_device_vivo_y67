@@ -105,3 +105,10 @@ jobs:
           cp twrp-slim.cpio ramdisk.cpio
           ./magiskboot repack stock.img twrp81-repacked.img
           ls -lh twrp81-repacked.img
+          
+      - name: Upload Repacked TWRP 8.1
+        uses: actions/upload-artifact@v4
+        with:
+          name: twrp-8.1-vivo-y67-repacked
+          path: ~/repack/twrp81-repacked.img
+
