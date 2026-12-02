@@ -1,0 +1,56 @@
+name: Repack LineageOS 14.1 Boot Image (Vivo Y67)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  repack-boot:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout TWRP branch
+        uses: actions/checkout@v4
+        with:
+          ref: TWRP
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl unzip
+
+      - name: Repack LineageOS Boot with Stock Kernel & Header
+        run: |
+          mkdir -p ~/repack_boot && cd ~/repack_boot
+
+          # Gunakan stock_boot.img jika ada, atau fallback ke stock_recovery.img
+          if [ -f "${{ github.workspace }}/stock_boot.img" ]; then
+            cp "${{ github.workspace }}/stock_boot.img" base_stock.img
+          else
+            cp "${{ github.workspace }}/stock_recovery.img" base_stock.img
+          fi
+
+          cp "${{ github.workspace }}/lineage_boot.img" lineage.img
+
+          MAGISK_URL="https://github.com/topjohnwu/Magisk/releases/download/v26.4/Magisk-v26.4.apk"
+          curl -fL "$MAGISK_URL" -o magisk.zip
+          unzip -p magisk.zip lib/x86_64/libmagiskboot.so > magiskboot
+          chmod +x magiskboot
+
+          echo "=== Mengambil ramdisk LineageOS 14.1 ==="
+          ./magiskboot unpack -h lineage.img
+          mv ramdisk.cpio lineage_ramdisk.cpio
+          rm -f kernel kernel_dtb extra header
+
+          echo "=== Membongkar base_stock.img (Kernel & Header Asli HP) ==="
+          ./magiskboot unpack -h base_stock.img
+
+          echo "=== Menggabungkan Kernel Stok + Ramdisk LineageOS ==="
+          rm -f ramdisk.cpio
+          cp lineage_ramdisk.cpio ramdisk.cpio
+          ./magiskboot repack base_stock.img lineage-boot-y67.img
+          ls -lh lineage-boot-y67.img
+
+      - name: Upload Repacked LineageOS Boot
+        uses: actions/upload-artifact@v4
+        with:
+          name: lineage-14.1-boot-vivo-y67
+          path: ~/repack_boot/lineage-boot-y67.img
