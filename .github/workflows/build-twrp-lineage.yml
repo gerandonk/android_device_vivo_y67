@@ -65,6 +65,7 @@ jobs:
           sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/twrp/device/vivo/y67/BoardConfig.mk
           sed -i 's/TW_INCLUDE_CRYPTO := true/TW_INCLUDE_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
           sed -i 's/TW_INCLUDE_L_CRYPTO := true/TW_INCLUDE_L_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
+          sed -i 's/^BOARD_CUSTOM_BOOTIMG_MK/#BOARD_CUSTOM_BOOTIMG_MK/g' ~/twrp/device/vivo/y67/BoardConfig.mk
 
       - name: Build TWRP 8.1 recovery
         run: |
