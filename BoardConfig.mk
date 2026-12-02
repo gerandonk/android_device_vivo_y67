@@ -107,10 +107,10 @@ POLICYVERS := 29
 
 # Crypto
 TW_INCLUDE_CRYPTO := false
-TW_INCLUDE_L_CRYPTO := true
-TW_CRYPTO_FS_TYPE := "ext4"
-TW_CRYPTO_MNT_POINT := "/data"
-TW_CRYPTO_FS_OPTIONS := "noatime,nosuid,nodev,noauto_da_alloc,discard"
+TW_INCLUDE_L_CRYPTO := false
+#TW_CRYPTO_FS_TYPE := "ext4"
+#TW_CRYPTO_MNT_POINT := "/data"
+#TW_CRYPTO_FS_OPTIONS := "noatime,nosuid,nodev,noauto_da_alloc,discard"
 
 # Recovery allowed devices
 TARGET_OTA_ASSERT_DEVICE := PD1612,bbk6750_66_m,y67,Y67,PD1612MD,PD1612CMD,y67a,y67l,Y67A,Y67L
