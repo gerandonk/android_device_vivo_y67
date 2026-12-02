@@ -1,4 +1,4 @@
-name: Repack LineageOS 14.1 Boot Image (Vivo Y67)
+name: Repack LineageOS 14.1 Boot Permissive (Vivo Y67)
 
 on:
   workflow_dispatch:
@@ -17,11 +17,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends curl unzip
 
-      - name: Repack LineageOS Boot with Stock Kernel & Header
+      - name: Repack LineageOS Boot with Permissive SELinux
         run: |
           mkdir -p ~/repack_boot && cd ~/repack_boot
 
-          # Gunakan stock_boot.img jika ada, atau fallback ke stock_recovery.img
           if [ -f "${{ github.workspace }}/stock_boot.img" ]; then
             cp "${{ github.workspace }}/stock_boot.img" base_stock.img
           else
@@ -40,17 +39,23 @@ jobs:
           mv ramdisk.cpio lineage_ramdisk.cpio
           rm -f kernel kernel_dtb extra header
 
-          echo "=== Membongkar base_stock.img (Kernel & Header Asli HP) ==="
+          echo "=== Membongkar base_stock.img & mengubah cmdline ke Permissive ==="
           ./magiskboot unpack -h base_stock.img
+          cat header
+          sed -i 's/cmdline=bootopt=64S3,32N2,64N2/cmdline=bootopt=64S3,32N2,64N2 androidboot.selinux=permissive/g' header
+          cat header
 
           echo "=== Menggabungkan Kernel Stok + Ramdisk LineageOS ==="
           rm -f ramdisk.cpio
           cp lineage_ramdisk.cpio ramdisk.cpio
-          ./magiskboot repack base_stock.img lineage-boot-y67.img
-          ls -lh lineage-boot-y67.img
+          ./magiskboot repack base_stock.img lineage-boot-permissive.img
 
-      - name: Upload Repacked LineageOS Boot
+          # Potong pas 16MB agar sesuai ukuran partisi boot (/dev/block/mmcblk0p25)
+          dd if=lineage-boot-permissive.img of=boot-16mb.img bs=1M count=16
+          ls -lh boot-16mb.img
+
+      - name: Upload Permissive Boot Image
         uses: actions/upload-artifact@v4
         with:
-          name: lineage-14.1-boot-vivo-y67
-          path: ~/repack_boot/lineage-boot-y67.img
+          name: lineage-14.1-boot-permissive
+          path: ~/repack_boot/boot-16mb.img
