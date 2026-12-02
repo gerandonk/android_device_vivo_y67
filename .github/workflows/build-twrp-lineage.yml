@@ -1,114 +1,64 @@
-name: Build & Repack TWRP 8.1 (Vivo Y67)
+name: Patch Hovatek TWRP 3.7.0 for Vivo Y67
 
 on:
   workflow_dispatch:
 
 jobs:
-  build:
+  patch:
     runs-on: ubuntu-22.04
-    timeout-minutes: 350
     steps:
-      - name: Free up disk space safely
-        run: |
-          echo "=== Disk space before cleanup ==="
-          df -h
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo docker image prune --all --force || true
-          sudo apt-get clean
-          echo "=== Disk space after cleanup ==="
-          df -h
-
       - name: Checkout TWRP branch
         uses: actions/checkout@v4
         with:
           ref: TWRP
 
-      - name: Install dependencies
+      - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bc bison build-essential curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libtinfo5 libsdl1.2-dev libssl-dev libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev openjdk-8-jdk python2 python3 cpio abootimg
-          sudo ln -sf /usr/bin/python2 /usr/bin/python
-          sudo apt-get clean
-          sudo rm -rf /var/lib/apt/lists/*
+          sudo apt-get install -y --no-install-recommends curl unzip cpio
 
-      - name: Configure git and install repo
+      - name: Patch Hovatek TWRP 3.7.0 with Vivo Y67 Fstab & Props
         run: |
-          git config --global user.name "GitHub Actions"
-          git config --global user.email "actions@github.com"
-          git config --global color.ui false
-          mkdir -p ~/bin
-          REPO_BIN_URL="https://storage.googleapis.com/git-repo-downloads/repo"
-          curl -fL "$REPO_BIN_URL" -o ~/bin/repo
-          chmod a+x ~/bin/repo
-          echo "$HOME/bin" >> $GITHUB_PATH
-
-      - name: Sync TWRP 8.1 source
-        run: |
-          mkdir -p ~/twrp && cd ~/twrp
-          TWRP_URL="https://github.com/minimal-manifest-twrp/platform_manifest_twrp_omni.git"
-          repo init --depth=1 -u "$TWRP_URL" -b twrp-8.1
-          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
-          rm -rf ~/twrp/.repo/projects ~/twrp/.repo/project-objects
-          df -h
-
-      - name: Add device tree and fix configs
-        run: |
-          mkdir -p ~/twrp/device/vivo/y67
-          cp -r "${{ github.workspace }}/." ~/twrp/device/vivo/y67/
-          rm -rf ~/twrp/device/vivo/y67/.git ~/twrp/device/vivo/y67/.github ~/twrp/device/vivo/y67/stock_recovery.img
-          [ ! -f ~/twrp/device/vivo/y67/device.mk ] && cp ~/twrp/device/vivo/y67/device_y67.mk ~/twrp/device/vivo/y67/device.mk
-          echo "[]" > ~/twrp/device/vivo/y67/omni.dependencies
-
-          sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/twrp/device/vivo/y67/BoardConfig.mk
-          sed -i 's/TW_INCLUDE_CRYPTO := true/TW_INCLUDE_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
-          sed -i 's/TW_INCLUDE_L_CRYPTO := true/TW_INCLUDE_L_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
-          sed -i 's/^BOARD_CUSTOM_BOOTIMG_MK/#BOARD_CUSTOM_BOOTIMG_MK/g' ~/twrp/device/vivo/y67/BoardConfig.mk
-          # Pangkas ukuran ramdisk ~5MB dengan menghapus font bahasa tambahan
-          sed -i 's/TW_EXTRA_LANGUAGES := true/TW_EXTRA_LANGUAGES := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
-
-      - name: Build TWRP 8.1 recovery
-        run: |
-          cd ~/twrp
-          export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
-          export PATH=$JAVA_HOME/bin:$PATH
-          export LC_ALL=C
-          export ALLOW_MISSING_DEPENDENCIES=true
-          export USE_CCACHE=0
-          source build/envsetup.sh
-          lunch omni_y67-eng
-          mka recoveryimage -j$(nproc --all)
-
-      - name: Repack TWRP 8.1 ramdisk with Stock Kernel & Header
-        run: |
-          mkdir -p ~/repack && cd ~/repack
-          cp "${{ github.workspace }}/stock_recovery.img" stock.img
-          cp ~/twrp/out/target/product/y67/ramdisk-recovery.cpio twrp-ramdisk.cpio
+          mkdir -p ~/patch_twrp && cd ~/patch_twrp
+          cp "${{ github.workspace }}/twrp_hovatek.img" hovatek.img
 
           MAGISK_URL="https://github.com/topjohnwu/Magisk/releases/download/v26.4/Magisk-v26.4.apk"
           curl -fL "$MAGISK_URL" -o magisk.zip
           unzip -p magisk.zip lib/x86_64/libmagiskboot.so > magiskboot
           chmod +x magiskboot
 
-          ./magiskboot unpack -h stock.img
+          echo "=== Membongkar twrp_hovatek.img ==="
+          ./magiskboot unpack -h hovatek.img
 
-          # Bersihkan file font/tema tidak terpakai di dalam cpio agar ukuran di bawah 10MB
-          mkdir -p ramdisk_tmp && cd ramdisk_tmp
-          cpio -idm < ../twrp-ramdisk.cpio
-          rm -rf twres/fonts/*.ttf.bak res/images/*_hdpi* 2>/dev/null || true
-          find . | cpio -o -H newc > ../twrp-slim.cpio
+          mkdir -p ramdisk_dir && cd ramdisk_dir
+          cpio -idm < ../ramdisk.cpio
+
+          echo "=== Cek isi fstab & prop bawaan Hovatek ==="
+          ls -la etc/*fstab* default.prop prop.default system/etc/prop.default 2>/dev/null || true
+
+          echo "=== Menyuntikkan recovery.fstab Vivo Y67 ==="
+          cp -f "${{ github.workspace }}/recovery/root/etc/recovery.fstab" etc/recovery.fstab
+          [ -f etc/twrp.fstab ] && cp -f "${{ github.workspace }}/recovery/root/etc/recovery.fstab" etc/twrp.fstab
+
+          echo "=== Menyesuaikan identitas perangkat (y67 / PD1612) untuk LineageOS 14.1 ==="
+          for propfile in default.prop prop.default system/etc/prop.default; do
+            if [ -f "$propfile" ]; then
+              sed -i 's/ro.product.device=.*/ro.product.device=y67/g' "$propfile"
+              sed -i 's/ro.build.product=.*/ro.build.product=y67/g' "$propfile"
+              sed -i 's/ro.product.model=.*/ro.product.model=vivo Y67/g' "$propfile"
+              sed -i 's/ro.product.brand=.*/ro.product.brand=vivo/g' "$propfile"
+              sed -i 's/ro.product.name=.*/ro.product.name=PD1612/g' "$propfile"
+            fi
+          done
+
+          echo "=== Membungkus ulang ramdisk & image ==="
+          find . | cpio -o -H newc > ../ramdisk.cpio
           cd ..
+          ./magiskboot repack hovatek.img twrp-3.7.0-vivo-y67.img
+          ls -lh twrp-3.7.0-vivo-y67.img
 
-          rm -f ramdisk.cpio
-          cp twrp-slim.cpio ramdisk.cpio
-          ./magiskboot repack stock.img twrp81-repacked.img
-          ls -lh twrp81-repacked.img
-          
-      - name: Upload Repacked TWRP 8.1
+      - name: Upload Patched TWRP 3.7.0
         uses: actions/upload-artifact@v4
         with:
-          name: twrp-8.1-vivo-y67-repacked
-          path: ~/repack/twrp81-repacked.img
-
+          name: twrp-3.7.0-vivo-y67-ready
+          path: ~/patch_twrp/twrp-3.7.0-vivo-y67.img
