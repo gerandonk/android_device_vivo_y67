@@ -1,4 +1,4 @@
-name: Build & Repack OrangeFox 7.1 (Vivo Y67)
+name: Build & Repack TWRP 8.1 (Vivo Y67)
 
 on:
   workflow_dispatch:
@@ -45,30 +45,30 @@ jobs:
           chmod a+x ~/bin/repo
           echo "$HOME/bin" >> $GITHUB_PATH
 
-      - name: Sync PitchBlack Recovery 7.1 source
+      - name: Sync TWRP 8.1 source
         run: |
-          mkdir -p ~/pbrp && cd ~/pbrp
-          PBRP_URL="https://github.com/PitchBlackRecoveryProject/manifest_pb.git"
-          repo init --depth=1 -u "$PBRP_URL" -b android-7.1
+          mkdir -p ~/twrp && cd ~/twrp
+          TWRP_URL="https://github.com/minimal-manifest-twrp/platform_manifest_twrp_omni.git"
+          repo init --depth=1 -u "$TWRP_URL" -b twrp-8.1
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
-          rm -rf ~/pbrp/.repo/projects ~/pbrp/.repo/project-objects
+          rm -rf ~/twrp/.repo/projects ~/twrp/.repo/project-objects
           df -h
 
       - name: Add device tree and fix configs
         run: |
-          mkdir -p ~/pbrp/device/vivo/y67
-          cp -r "${{ github.workspace }}/." ~/pbrp/device/vivo/y67/
-          rm -rf ~/pbrp/device/vivo/y67/.git ~/pbrp/device/vivo/y67/.github ~/pbrp/device/vivo/y67/stock_recovery.img
-          [ ! -f ~/pbrp/device/vivo/y67/device.mk ] && cp ~/pbrp/device/vivo/y67/device_y67.mk ~/pbrp/device/vivo/y67/device.mk
-          echo "[]" > ~/pbrp/device/vivo/y67/omni.dependencies
+          mkdir -p ~/twrp/device/vivo/y67
+          cp -r "${{ github.workspace }}/." ~/twrp/device/vivo/y67/
+          rm -rf ~/twrp/device/vivo/y67/.git ~/twrp/device/vivo/y67/.github ~/twrp/device/vivo/y67/stock_recovery.img
+          [ ! -f ~/twrp/device/vivo/y67/device.mk ] && cp ~/twrp/device/vivo/y67/device_y67.mk ~/twrp/device/vivo/y67/device.mk
+          echo "[]" > ~/twrp/device/vivo/y67/omni.dependencies
 
-          sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/pbrp/device/vivo/y67/BoardConfig.mk
-          sed -i 's/TW_INCLUDE_CRYPTO := true/TW_INCLUDE_CRYPTO := false/g' ~/pbrp/device/vivo/y67/BoardConfig.mk
-          sed -i 's/TW_INCLUDE_L_CRYPTO := true/TW_INCLUDE_L_CRYPTO := false/g' ~/pbrp/device/vivo/y67/BoardConfig.mk
+          sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/twrp/device/vivo/y67/BoardConfig.mk
+          sed -i 's/TW_INCLUDE_CRYPTO := true/TW_INCLUDE_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
+          sed -i 's/TW_INCLUDE_L_CRYPTO := true/TW_INCLUDE_L_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
 
-      - name: Build PitchBlack recovery
+      - name: Build TWRP 8.1 recovery
         run: |
-          cd ~/pbrp
+          cd ~/twrp
           export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
           export PATH=$JAVA_HOME/bin:$PATH
           export LC_ALL=C
@@ -78,11 +78,11 @@ jobs:
           lunch omni_y67-eng
           mka recoveryimage -j$(nproc --all)
 
-      - name: Repack PBRP ramdisk with Stock Kernel & Header
+      - name: Repack TWRP 8.1 ramdisk with Stock Kernel & Header
         run: |
           mkdir -p ~/repack && cd ~/repack
           cp "${{ github.workspace }}/stock_recovery.img" stock.img
-          cp ~/pbrp/out/target/product/y67/ramdisk-recovery.cpio pbrp-ramdisk.cpio
+          cp ~/twrp/out/target/product/y67/ramdisk-recovery.cpio twrp-ramdisk.cpio
 
           MAGISK_URL="https://github.com/topjohnwu/Magisk/releases/download/v26.4/Magisk-v26.4.apk"
           curl -fL "$MAGISK_URL" -o magisk.zip
@@ -91,13 +91,12 @@ jobs:
 
           ./magiskboot unpack -h stock.img
           rm -f ramdisk.cpio
-          cp pbrp-ramdisk.cpio ramdisk.cpio
-          ./magiskboot repack stock.img pbrp-repacked.img
-          ls -lh pbrp-repacked.img
+          cp twrp-ramdisk.cpio ramdisk.cpio
+          ./magiskboot repack stock.img twrp81-repacked.img
+          ls -lh twrp81-repacked.img
 
-      - name: Upload Repacked PBRP
+      - name: Upload Repacked TWRP 8.1
         uses: actions/upload-artifact@v4
         with:
-          name: pbrp-vivo-y67-repacked
-          path: ~/repack/pbrp-repacked.img
-
+          name: twrp-8.1-vivo-y67-repacked
+          path: ~/repack/twrp81-repacked.img
