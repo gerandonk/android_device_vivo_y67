@@ -106,7 +106,7 @@ TARGET_SYSTEM_PROP := device/vivo/y67/system.prop
 POLICYVERS := 29
 
 # Crypto
-TW_INCLUDE_CRYPTO := true
+TW_INCLUDE_CRYPTO := false
 TW_INCLUDE_L_CRYPTO := true
 TW_CRYPTO_FS_TYPE := "ext4"
 TW_CRYPTO_MNT_POINT := "/data"
