@@ -52,7 +52,7 @@ jobs:
           rm -rf ~/twrp/.repo/projects ~/twrp/.repo/project-objects
           df -h
 
-      - name: Add device tree and fix policy version
+      - name: Add device tree and fix configs
         run: |
           mkdir -p ~/twrp/device/vivo/y67
           cp -r "${{ github.workspace }}/." ~/twrp/device/vivo/y67/
@@ -60,12 +60,21 @@ jobs:
           [ ! -f ~/twrp/device/vivo/y67/device.mk ] && cp ~/twrp/device/vivo/y67/device_y67.mk ~/twrp/device/vivo/y67/device.mk
           echo "[]" > ~/twrp/device/vivo/y67/omni.dependencies
 
-          echo "=== Updating POLICYVERS to 30 for twrp-7.1 compatibility ==="
+          # Perbaiki versi SELinux policy agar tidak error saat build
           sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/twrp/device/vivo/y67/BoardConfig.mk
 
-          echo "=== Inspect custom mkbootimg & fstab ==="
-          cat ~/twrp/device/vivo/y67/tools/mkbootimg.mk || true
-          cat ~/twrp/device/vivo/y67/recovery/root/etc/recovery.fstab || true
+          # Nonaktifkan crypto agar tidak bootloop di Android 6.0
+          sed -i 's/TW_INCLUDE_CRYPTO := true/TW_INCLUDE_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
+          sed -i 's/TW_INCLUDE_L_CRYPTO := true/TW_INCLUDE_L_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
+
+      - name: Import kernel and tools from Itsuwarii tree
+        run: |
+          git clone --depth=1 https://github.com/Itsuwarii/android_device_vivo_y67.git /tmp/itsuwarii_y67
+          cp -rf /tmp/itsuwarii_y67/prebuilt/* ~/twrp/device/vivo/y67/prebuilt/
+          cp -rf /tmp/itsuwarii_y67/tools/* ~/twrp/device/vivo/y67/tools/
+          echo "=== Cek isi prebuilt & BoardConfig Itsuwarii ==="
+          ls -la ~/twrp/device/vivo/y67/prebuilt/
+          grep -E "BOARD_KERNEL|BOARD_MKBOOTIMG|BOARD_CUSTOM_BOOTIMG" /tmp/itsuwarii_y67/BoardConfig.mk || true
 
       - name: Build recovery
         run: |
