@@ -1,4 +1,4 @@
-name: Safe Patch Hovatek TWRP 3.7.0 (Vivo Y67)
+name: Patch Hovatek TWRP 3.7.0 Exact Partitions (Vivo Y67)
 
 on:
   workflow_dispatch:
@@ -17,7 +17,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends curl unzip
 
-      - name: Safe Patch Hovatek TWRP using magiskboot cpio
+      - name: Inject Exact mmcblk0p Fstab & Props
         run: |
           mkdir -p ~/patch_twrp && cd ~/patch_twrp
           cp "${{ github.workspace }}/twrp_hovatek.img" hovatek.img
@@ -27,28 +27,34 @@ jobs:
           unzip -p magisk.zip lib/x86_64/libmagiskboot.so > magiskboot
           chmod +x magiskboot
 
-          echo "=== Membongkar twrp_hovatek.img ==="
           ./magiskboot unpack -h hovatek.img
 
-          echo "=== Ekstrak & tampilkan fstab + prop asli Hovatek ==="
-          ./magiskboot cpio ramdisk.cpio "extract etc/twrp.fstab twrp_orig.fstab" 2>/dev/null || true
-          ./magiskboot cpio ramdisk.cpio "extract etc/recovery.fstab rec_orig.fstab" 2>/dev/null || true
+          echo "=== Membuat twrp.fstab khusus Vivo Y67 (mmcblk0p*) ==="
+          cat << 'EOF' > exact_twrp.fstab
+          # mount point   fstype   device                  device2              flags
+          /boot           emmc     /dev/block/mmcblk0p25                        flags=display="Boot";backup=1;flashimg=1
+          /recovery       emmc     /dev/block/mmcblk0p1                         flags=display="Recovery";backup=1;flashimg=1
+          /survival       emmc     /dev/block/mmcblk0p8                         flags=display="Survival (Backup Recovery)";backup=1;flashimg=1
+          /system         ext4     /dev/block/mmcblk0p31                        flags=display="System";backup=1;wipeingui
+          /system_image   emmc     /dev/block/mmcblk0p31                        flags=display="System Image";backup=1;flashimg=1
+          /cache          ext4     /dev/block/mmcblk0p32                        flags=display="Cache";backup=1;wipeingui;wipeduringfactoryreset
+          /data           ext4     /dev/block/mmcblk0p33                        flags=display="Data";backup=1;wipeingui;wipeduringfactoryreset;length=-16384
+          /nvram          emmc     /dev/block/mmcblk0p22                        flags=display="NVRAM";backup=1;flashimg=1
+          /nvdata         ext4     /dev/block/mmcblk0p6                         flags=display="NVDATA";backup=1
+          /proinfo        emmc     /dev/block/mmcblk0p17                        flags=display="Proinfo";backup=1;flashimg=1
+          /protect_f      ext4     /dev/block/mmcblk0p13                        flags=display="Protect1";backup=1
+          /protect_s      ext4     /dev/block/mmcblk0p14                        flags=display="Protect2";backup=1
+          /external_sd    auto     /dev/block/mmcblk1p1    /dev/block/mmcblk1   flags=display="MicroSD Card";storage;wipeingui;removable
+          /usb-otg        auto     /dev/block/sda1         /dev/block/sda       flags=display="USB-OTG";storage;wipeingui;removable
+          EOF
+
+          # Suntikkan ke etc/twrp.fstab dan hapus etc/recovery.fstab lama agar tidak bentrok
+          ./magiskboot cpio ramdisk.cpio "rm etc/recovery.fstab" 2>/dev/null || true
+          ./magiskboot cpio ramdisk.cpio "add 0644 etc/twrp.fstab exact_twrp.fstab"
+
+          # Perbarui identitas perangkat agar lolos assert LineageOS 14.1
           ./magiskboot cpio ramdisk.cpio "extract prop.default prop_orig.default" 2>/dev/null || true
           ./magiskboot cpio ramdisk.cpio "extract default.prop def_orig.prop" 2>/dev/null || true
-
-          echo "--- Isi fstab asli Hovatek ---"
-          cat twrp_orig.fstab rec_orig.fstab 2>/dev/null || true
-          echo "--- Isi fstab Vivo Y67 dari repo ---"
-          cat "${{ github.workspace }}/recovery/root/etc/recovery.fstab"
-
-          echo "=== Menyuntikkan recovery.fstab Vivo Y67 tanpa merusak izin ramdisk ==="
-          cp "${{ github.workspace }}/recovery/root/etc/recovery.fstab" new_recovery.fstab
-          ./magiskboot cpio ramdisk.cpio "add 0644 etc/recovery.fstab new_recovery.fstab"
-          if [ -f twrp_orig.fstab ]; then
-            ./magiskboot cpio ramdisk.cpio "add 0644 etc/twrp.fstab new_recovery.fstab"
-          fi
-
-          echo "=== Menyuntikkan identitas perangkat y67 pada prop ==="
           for pfile in prop_orig.default def_orig.prop; do
             if [ -f "$pfile" ]; then
               sed -i 's/ro.product.device=.*/ro.product.device=y67/g' "$pfile"
@@ -61,12 +67,11 @@ jobs:
           [ -f prop_orig.default ] && ./magiskboot cpio ramdisk.cpio "add 0644 prop.default prop_orig.default"
           [ -f def_orig.prop ] && ./magiskboot cpio ramdisk.cpio "add 0644 default.prop def_orig.prop"
 
-          echo "=== Membungkus ulang image ==="
-          ./magiskboot repack hovatek.img twrp-3.7.0-y67-safe.img
-          ls -lh twrp-3.7.0-y67-safe.img
+          ./magiskboot repack hovatek.img twrp-3.7.0-y67-final.img
+          ls -lh twrp-3.7.0-y67-final.img
 
-      - name: Upload Safe Patched TWRP
+      - name: Upload Final Patched TWRP
         uses: actions/upload-artifact@v4
         with:
-          name: twrp-3.7.0-vivo-y67-safe
-          path: ~/patch_twrp/twrp-3.7.0-y67-safe.img
+          name: twrp-3.7.0-vivo-y67-final
+          path: ~/patch_twrp/twrp-3.7.0-y67-final.img
