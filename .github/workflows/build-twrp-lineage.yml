@@ -1,4 +1,4 @@
-name: Build & Repack TWRP (Vivo Y67)
+name: Build & Repack OrangeFox 7.1 (Vivo Y67)
 
 on:
   workflow_dispatch:
@@ -40,67 +40,75 @@ jobs:
           git config --global user.email "actions@github.com"
           git config --global color.ui false
           mkdir -p ~/bin
-          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          REPO_BIN_URL="https://storage.googleapis.com/git-repo-downloads/repo"
+          curl -fL "$REPO_BIN_URL" -o ~/bin/repo
           chmod a+x ~/bin/repo
           echo "$HOME/bin" >> $GITHUB_PATH
 
-      - name: Sync TWRP source
+      - name: Sync OrangeFox 7.1 source
         run: |
-          mkdir -p ~/twrp && cd ~/twrp
-          repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_omni.git -b twrp-7.1
+          mkdir -p ~/fox && cd ~/fox
+          FOX_MANIFEST_URL="https://gitlab.com/OrangeFox/Manifest.git"
+          repo init --depth=1 -u "$FOX_MANIFEST_URL" -b fox_7.1
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
-          rm -rf ~/twrp/.repo/projects ~/twrp/.repo/project-objects
+          rm -rf ~/fox/.repo/projects ~/fox/.repo/project-objects
           df -h
 
       - name: Add device tree and fix configs
         run: |
-          mkdir -p ~/twrp/device/vivo/y67
-          cp -r "${{ github.workspace }}/." ~/twrp/device/vivo/y67/
-          rm -rf ~/twrp/device/vivo/y67/.git ~/twrp/device/vivo/y67/.github ~/twrp/device/vivo/y67/stock_recovery.img
-          [ ! -f ~/twrp/device/vivo/y67/device.mk ] && cp ~/twrp/device/vivo/y67/device_y67.mk ~/twrp/device/vivo/y67/device.mk
-          echo "[]" > ~/twrp/device/vivo/y67/omni.dependencies
+          mkdir -p ~/fox/device/vivo/y67
+          cp -r "${{ github.workspace }}/." ~/fox/device/vivo/y67/
+          rm -rf ~/fox/device/vivo/y67/.git ~/fox/device/vivo/y67/.github ~/fox/device/vivo/y67/stock_recovery.img
+          [ ! -f ~/fox/device/vivo/y67/device.mk ] && cp ~/fox/device/vivo/y67/device_y67.mk ~/fox/device/vivo/y67/device.mk
+          echo "[]" > ~/fox/device/vivo/y67/omni.dependencies
 
-          # Perbaiki SELinux policy & nonaktifkan crypto
-          sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/twrp/device/vivo/y67/BoardConfig.mk
-          sed -i 's/TW_INCLUDE_CRYPTO := true/TW_INCLUDE_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
-          sed -i 's/TW_INCLUDE_L_CRYPTO := true/TW_INCLUDE_L_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
+          sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/fox/device/vivo/y67/BoardConfig.mk
+          sed -i 's/TW_INCLUDE_CRYPTO := true/TW_INCLUDE_CRYPTO := false/g' ~/fox/device/vivo/y67/BoardConfig.mk
+          sed -i 's/TW_INCLUDE_L_CRYPTO := true/TW_INCLUDE_L_CRYPTO := false/g' ~/fox/device/vivo/y67/BoardConfig.mk
 
-      - name: Build TWRP recovery
+      - name: Build OrangeFox recovery
         run: |
-          cd ~/twrp
+          cd ~/fox
           export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
           export PATH=$JAVA_HOME/bin:$PATH
           export LC_ALL=C
           export ALLOW_MISSING_DEPENDENCIES=true
           export USE_CCACHE=0
+          export FOX_R11=1
+          export OF_SCREEN_H=1280
+          export OF_STATUS_H=48
+          export OF_STATUS_INDENT_LEFT=24
+          export OF_STATUS_INDENT_RIGHT=24
+          export OF_NO_TREBLE_COMPATIBILITY_CHECK=1
+          export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
           source build/envsetup.sh
           lunch omni_y67-eng
           mka recoveryimage -j$(nproc --all)
 
-      - name: Repack TWRP ramdisk with Stock Kernel & Header
+      - name: Repack OrangeFox ramdisk with Stock Kernel & Header
         run: |
           mkdir -p ~/repack && cd ~/repack
           cp "${{ github.workspace }}/stock_recovery.img" stock.img
-          cp ~/twrp/out/target/product/y67/ramdisk-recovery.cpio twrp-ramdisk.cpio
+          cp ~/fox/out/target/product/y67/ramdisk-recovery.cpio fox-ramdisk.cpio
 
-          # Download magiskboot (alat standar terbaik untuk repack MTK boot/recovery)
-          curl -sL https://github.com/topjohnwu/Magisk/releases/download/v26.4/Magisk-v26.4.apk -o magisk.zip
+          MAGISK_URL="https://github.com/topjohnwu/Magisk/releases/download/v26.4/Magisk-v26.4.apk"
+          curl -fL "$MAGISK_URL" -o magisk.zip
           unzip -p magisk.zip lib/x86_64/libmagiskboot.so > magiskboot
           chmod +x magiskboot
 
           echo "=== Membongkar stock_recovery.img ==="
           ./magiskboot unpack -h stock.img
 
-          echo "=== Mengganti ramdisk stok dengan ramdisk TWRP 7.1 ==="
+          echo "=== Mengganti ramdisk stok dengan ramdisk OrangeFox 7.1 ==="
           rm -f ramdisk.cpio
-          cp twrp-ramdisk.cpio ramdisk.cpio
+          cp fox-ramdisk.cpio ramdisk.cpio
 
-          echo "=== Membungkus ulang menjadi recovery-repacked.img ==="
-          ./magiskboot repack stock.img recovery-repacked.img
-          ls -lh recovery-repacked.img
+          echo "=== Membungkus ulang menjadi orangefox-repacked.img ==="
+          ./magiskboot repack stock.img orangefox-repacked.img
+          ls -lh orangefox-repacked.img
 
-      - name: Upload Repacked TWRP
+      - name: Upload Repacked OrangeFox
         uses: actions/upload-artifact@v4
         with:
-          name: twrp-vivo-y67-repacked
-          path: ~/repack/recovery-repacked.img
+          name: orangefox-vivo-y67-repacked
+          path: ~/repack/orangefox-repacked.img
