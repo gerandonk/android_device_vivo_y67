@@ -45,70 +45,59 @@ jobs:
           chmod a+x ~/bin/repo
           echo "$HOME/bin" >> $GITHUB_PATH
 
-      - name: Sync OrangeFox 7.1 source
+      - name: Sync PitchBlack Recovery 7.1 source
         run: |
-          mkdir -p ~/fox && cd ~/fox
-          FOX_MANIFEST_URL="https://gitlab.com/OrangeFox/Manifest.git"
-          repo init --depth=1 -u "$FOX_MANIFEST_URL" -b fox_7.1
+          mkdir -p ~/pbrp && cd ~/pbrp
+          PBRP_URL="https://github.com/PitchBlackRecoveryProject/manifest_pb.git"
+          repo init --depth=1 -u "$PBRP_URL" -b android-7.1
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
-          rm -rf ~/fox/.repo/projects ~/fox/.repo/project-objects
+          rm -rf ~/pbrp/.repo/projects ~/pbrp/.repo/project-objects
           df -h
 
       - name: Add device tree and fix configs
         run: |
-          mkdir -p ~/fox/device/vivo/y67
-          cp -r "${{ github.workspace }}/." ~/fox/device/vivo/y67/
-          rm -rf ~/fox/device/vivo/y67/.git ~/fox/device/vivo/y67/.github ~/fox/device/vivo/y67/stock_recovery.img
-          [ ! -f ~/fox/device/vivo/y67/device.mk ] && cp ~/fox/device/vivo/y67/device_y67.mk ~/fox/device/vivo/y67/device.mk
-          echo "[]" > ~/fox/device/vivo/y67/omni.dependencies
+          mkdir -p ~/pbrp/device/vivo/y67
+          cp -r "${{ github.workspace }}/." ~/pbrp/device/vivo/y67/
+          rm -rf ~/pbrp/device/vivo/y67/.git ~/pbrp/device/vivo/y67/.github ~/pbrp/device/vivo/y67/stock_recovery.img
+          [ ! -f ~/pbrp/device/vivo/y67/device.mk ] && cp ~/pbrp/device/vivo/y67/device_y67.mk ~/pbrp/device/vivo/y67/device.mk
+          echo "[]" > ~/pbrp/device/vivo/y67/omni.dependencies
 
-          sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/fox/device/vivo/y67/BoardConfig.mk
-          sed -i 's/TW_INCLUDE_CRYPTO := true/TW_INCLUDE_CRYPTO := false/g' ~/fox/device/vivo/y67/BoardConfig.mk
-          sed -i 's/TW_INCLUDE_L_CRYPTO := true/TW_INCLUDE_L_CRYPTO := false/g' ~/fox/device/vivo/y67/BoardConfig.mk
+          sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/pbrp/device/vivo/y67/BoardConfig.mk
+          sed -i 's/TW_INCLUDE_CRYPTO := true/TW_INCLUDE_CRYPTO := false/g' ~/pbrp/device/vivo/y67/BoardConfig.mk
+          sed -i 's/TW_INCLUDE_L_CRYPTO := true/TW_INCLUDE_L_CRYPTO := false/g' ~/pbrp/device/vivo/y67/BoardConfig.mk
 
-      - name: Build OrangeFox recovery
+      - name: Build PitchBlack recovery
         run: |
-          cd ~/fox
+          cd ~/pbrp
           export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
           export PATH=$JAVA_HOME/bin:$PATH
           export LC_ALL=C
           export ALLOW_MISSING_DEPENDENCIES=true
           export USE_CCACHE=0
-          export FOX_R11=1
-          export OF_SCREEN_H=1280
-          export OF_STATUS_H=48
-          export OF_STATUS_INDENT_LEFT=24
-          export OF_STATUS_INDENT_RIGHT=24
-          export OF_NO_TREBLE_COMPATIBILITY_CHECK=1
-          export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
           source build/envsetup.sh
           lunch omni_y67-eng
           mka recoveryimage -j$(nproc --all)
 
-      - name: Repack OrangeFox ramdisk with Stock Kernel & Header
+      - name: Repack PBRP ramdisk with Stock Kernel & Header
         run: |
           mkdir -p ~/repack && cd ~/repack
           cp "${{ github.workspace }}/stock_recovery.img" stock.img
-          cp ~/fox/out/target/product/y67/ramdisk-recovery.cpio fox-ramdisk.cpio
+          cp ~/pbrp/out/target/product/y67/ramdisk-recovery.cpio pbrp-ramdisk.cpio
 
           MAGISK_URL="https://github.com/topjohnwu/Magisk/releases/download/v26.4/Magisk-v26.4.apk"
           curl -fL "$MAGISK_URL" -o magisk.zip
           unzip -p magisk.zip lib/x86_64/libmagiskboot.so > magiskboot
           chmod +x magiskboot
 
-          echo "=== Membongkar stock_recovery.img ==="
           ./magiskboot unpack -h stock.img
-
-          echo "=== Mengganti ramdisk stok dengan ramdisk OrangeFox 7.1 ==="
           rm -f ramdisk.cpio
-          cp fox-ramdisk.cpio ramdisk.cpio
+          cp pbrp-ramdisk.cpio ramdisk.cpio
+          ./magiskboot repack stock.img pbrp-repacked.img
+          ls -lh pbrp-repacked.img
 
-          echo "=== Membungkus ulang menjadi orangefox-repacked.img ==="
-          ./magiskboot repack stock.img orangefox-repacked.img
-          ls -lh orangefox-repacked.img
-
-      - name: Upload Repacked OrangeFox
+      - name: Upload Repacked PBRP
         uses: actions/upload-artifact@v4
         with:
-          name: orangefox-vivo-y67-repacked
-          path: ~/repack/orangefox-repacked.img
+          name: pbrp-vivo-y67-repacked
+          path: ~/repack/pbrp-repacked.img
+
