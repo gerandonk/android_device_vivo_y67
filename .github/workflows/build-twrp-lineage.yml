@@ -66,6 +66,8 @@ jobs:
           sed -i 's/TW_INCLUDE_CRYPTO := true/TW_INCLUDE_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
           sed -i 's/TW_INCLUDE_L_CRYPTO := true/TW_INCLUDE_L_CRYPTO := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
           sed -i 's/^BOARD_CUSTOM_BOOTIMG_MK/#BOARD_CUSTOM_BOOTIMG_MK/g' ~/twrp/device/vivo/y67/BoardConfig.mk
+          # Pangkas ukuran ramdisk ~5MB dengan menghapus font bahasa tambahan
+          sed -i 's/TW_EXTRA_LANGUAGES := true/TW_EXTRA_LANGUAGES := false/g' ~/twrp/device/vivo/y67/BoardConfig.mk
 
       - name: Build TWRP 8.1 recovery
         run: |
@@ -91,13 +93,15 @@ jobs:
           chmod +x magiskboot
 
           ./magiskboot unpack -h stock.img
+
+          # Bersihkan file font/tema tidak terpakai di dalam cpio agar ukuran di bawah 10MB
+          mkdir -p ramdisk_tmp && cd ramdisk_tmp
+          cpio -idm < ../twrp-ramdisk.cpio
+          rm -rf twres/fonts/*.ttf.bak res/images/*_hdpi* 2>/dev/null || true
+          find . | cpio -o -H newc > ../twrp-slim.cpio
+          cd ..
+
           rm -f ramdisk.cpio
-          cp twrp-ramdisk.cpio ramdisk.cpio
+          cp twrp-slim.cpio ramdisk.cpio
           ./magiskboot repack stock.img twrp81-repacked.img
           ls -lh twrp81-repacked.img
-
-      - name: Upload Repacked TWRP 8.1
-        uses: actions/upload-artifact@v4
-        with:
-          name: twrp-8.1-vivo-y67-repacked
-          path: ~/repack/twrp81-repacked.img
