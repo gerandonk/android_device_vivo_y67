@@ -1,4 +1,4 @@
-name: Patch Hovatek TWRP 3.7.0 Exact Partitions (Vivo Y67)
+name: Universal Fix TWRP 3.7.0 (Vivo Y67)
 
 on:
   workflow_dispatch:
@@ -17,7 +17,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends curl unzip
 
-      - name: Inject Exact mmcblk0p Fstab & Props
+      - name: Apply Universal ZIP & GApps Compatibility Fix
         run: |
           mkdir -p ~/patch_twrp && cd ~/patch_twrp
           cp "${{ github.workspace }}/twrp_hovatek.img" hovatek.img
@@ -29,7 +29,7 @@ jobs:
 
           ./magiskboot unpack -h hovatek.img
 
-          echo "=== Membuat twrp.fstab khusus Vivo Y67 (mmcblk0p*) ==="
+          # 1. Buat twrp.fstab eksak untuk Vivo Y67
           cat << 'EOF' > exact_twrp.fstab
           # mount point   fstype   device                  device2              flags
           /boot           emmc     /dev/block/mmcblk0p25                        flags=display="Boot";backup=1;flashimg=1
@@ -48,11 +48,18 @@ jobs:
           /usb-otg        auto     /dev/block/sda1         /dev/block/sda       flags=display="USB-OTG";storage;wipeingui;removable
           EOF
 
-          # Suntikkan ke etc/twrp.fstab dan hapus etc/recovery.fstab lama agar tidak bentrok
           ./magiskboot cpio ramdisk.cpio "rm etc/recovery.fstab" 2>/dev/null || true
           ./magiskboot cpio ramdisk.cpio "add 0644 etc/twrp.fstab exact_twrp.fstab"
 
-          # Perbarui identitas perangkat agar lolos assert LineageOS 14.1
+          # 2. Buat wrapper /sbin/make_ext4fs agar ZIP ROM lama tidak error
+          cat << 'EOF' > make_ext4fs_wrapper
+          #!/sbin/sh
+          for last; do true; done
+          exec /sbin/mke2fs -F -t ext4 "$last"
+          EOF
+          ./magiskboot cpio ramdisk.cpio "add 0755 sbin/make_ext4fs make_ext4fs_wrapper"
+
+          # 3. Selaraskan properti perangkat & versi SDK ke Android 7.1.2 (SDK 25)
           ./magiskboot cpio ramdisk.cpio "extract prop.default prop_orig.default" 2>/dev/null || true
           ./magiskboot cpio ramdisk.cpio "extract default.prop def_orig.prop" 2>/dev/null || true
           for pfile in prop_orig.default def_orig.prop; do
@@ -62,16 +69,18 @@ jobs:
               sed -i 's/ro.product.model=.*/ro.product.model=vivo Y67/g' "$pfile"
               sed -i 's/ro.product.brand=.*/ro.product.brand=vivo/g' "$pfile"
               sed -i 's/ro.product.name=.*/ro.product.name=PD1612/g' "$pfile"
+              sed -i 's/ro.build.version.release=.*/ro.build.version.release=7.1.2/g' "$pfile"
+              sed -i 's/ro.build.version.sdk=.*/ro.build.version.sdk=25/g' "$pfile"
             fi
           done
           [ -f prop_orig.default ] && ./magiskboot cpio ramdisk.cpio "add 0644 prop.default prop_orig.default"
           [ -f def_orig.prop ] && ./magiskboot cpio ramdisk.cpio "add 0644 default.prop def_orig.prop"
 
-          ./magiskboot repack hovatek.img twrp-3.7.0-y67-final.img
-          ls -lh twrp-3.7.0-y67-final.img
+          ./magiskboot repack hovatek.img twrp-3.7.0-y67-universal.img
+          ls -lh twrp-3.7.0-y67-universal.img
 
-      - name: Upload Final Patched TWRP
+      - name: Upload Universal Patched TWRP
         uses: actions/upload-artifact@v4
         with:
-          name: twrp-3.7.0-vivo-y67-final
-          path: ~/patch_twrp/twrp-3.7.0-y67-final.img
+          name: twrp-3.7.0-vivo-y67-universal
+          path: ~/patch_twrp/twrp-3.7.0-y67-universal.img
