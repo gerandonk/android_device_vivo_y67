@@ -1,4 +1,4 @@
-name: Patch Hovatek TWRP 3.7.0 for Vivo Y67
+name: Safe Patch Hovatek TWRP 3.7.0 (Vivo Y67)
 
 on:
   workflow_dispatch:
@@ -15,9 +15,9 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends curl unzip cpio
+          sudo apt-get install -y --no-install-recommends curl unzip
 
-      - name: Patch Hovatek TWRP 3.7.0 with Vivo Y67 Fstab & Props
+      - name: Safe Patch Hovatek TWRP using magiskboot cpio
         run: |
           mkdir -p ~/patch_twrp && cd ~/patch_twrp
           cp "${{ github.workspace }}/twrp_hovatek.img" hovatek.img
@@ -30,35 +30,43 @@ jobs:
           echo "=== Membongkar twrp_hovatek.img ==="
           ./magiskboot unpack -h hovatek.img
 
-          mkdir -p ramdisk_dir && cd ramdisk_dir
-          cpio -idm < ../ramdisk.cpio
+          echo "=== Ekstrak & tampilkan fstab + prop asli Hovatek ==="
+          ./magiskboot cpio ramdisk.cpio "extract etc/twrp.fstab twrp_orig.fstab" 2>/dev/null || true
+          ./magiskboot cpio ramdisk.cpio "extract etc/recovery.fstab rec_orig.fstab" 2>/dev/null || true
+          ./magiskboot cpio ramdisk.cpio "extract prop.default prop_orig.default" 2>/dev/null || true
+          ./magiskboot cpio ramdisk.cpio "extract default.prop def_orig.prop" 2>/dev/null || true
 
-          echo "=== Cek isi fstab & prop bawaan Hovatek ==="
-          ls -la etc/*fstab* default.prop prop.default system/etc/prop.default 2>/dev/null || true
+          echo "--- Isi fstab asli Hovatek ---"
+          cat twrp_orig.fstab rec_orig.fstab 2>/dev/null || true
+          echo "--- Isi fstab Vivo Y67 dari repo ---"
+          cat "${{ github.workspace }}/recovery/root/etc/recovery.fstab"
 
-          echo "=== Menyuntikkan recovery.fstab Vivo Y67 ==="
-          cp -f "${{ github.workspace }}/recovery/root/etc/recovery.fstab" etc/recovery.fstab
-          [ -f etc/twrp.fstab ] && cp -f "${{ github.workspace }}/recovery/root/etc/recovery.fstab" etc/twrp.fstab
+          echo "=== Menyuntikkan recovery.fstab Vivo Y67 tanpa merusak izin ramdisk ==="
+          cp "${{ github.workspace }}/recovery/root/etc/recovery.fstab" new_recovery.fstab
+          ./magiskboot cpio ramdisk.cpio "add 0644 etc/recovery.fstab new_recovery.fstab"
+          if [ -f twrp_orig.fstab ]; then
+            ./magiskboot cpio ramdisk.cpio "add 0644 etc/twrp.fstab new_recovery.fstab"
+          fi
 
-          echo "=== Menyesuaikan identitas perangkat (y67 / PD1612) untuk LineageOS 14.1 ==="
-          for propfile in default.prop prop.default system/etc/prop.default; do
-            if [ -f "$propfile" ]; then
-              sed -i 's/ro.product.device=.*/ro.product.device=y67/g' "$propfile"
-              sed -i 's/ro.build.product=.*/ro.build.product=y67/g' "$propfile"
-              sed -i 's/ro.product.model=.*/ro.product.model=vivo Y67/g' "$propfile"
-              sed -i 's/ro.product.brand=.*/ro.product.brand=vivo/g' "$propfile"
-              sed -i 's/ro.product.name=.*/ro.product.name=PD1612/g' "$propfile"
+          echo "=== Menyuntikkan identitas perangkat y67 pada prop ==="
+          for pfile in prop_orig.default def_orig.prop; do
+            if [ -f "$pfile" ]; then
+              sed -i 's/ro.product.device=.*/ro.product.device=y67/g' "$pfile"
+              sed -i 's/ro.build.product=.*/ro.build.product=y67/g' "$pfile"
+              sed -i 's/ro.product.model=.*/ro.product.model=vivo Y67/g' "$pfile"
+              sed -i 's/ro.product.brand=.*/ro.product.brand=vivo/g' "$pfile"
+              sed -i 's/ro.product.name=.*/ro.product.name=PD1612/g' "$pfile"
             fi
           done
+          [ -f prop_orig.default ] && ./magiskboot cpio ramdisk.cpio "add 0644 prop.default prop_orig.default"
+          [ -f def_orig.prop ] && ./magiskboot cpio ramdisk.cpio "add 0644 default.prop def_orig.prop"
 
-          echo "=== Membungkus ulang ramdisk & image ==="
-          find . | cpio -o -H newc > ../ramdisk.cpio
-          cd ..
-          ./magiskboot repack hovatek.img twrp-3.7.0-vivo-y67.img
-          ls -lh twrp-3.7.0-vivo-y67.img
+          echo "=== Membungkus ulang image ==="
+          ./magiskboot repack hovatek.img twrp-3.7.0-y67-safe.img
+          ls -lh twrp-3.7.0-y67-safe.img
 
-      - name: Upload Patched TWRP 3.7.0
+      - name: Upload Safe Patched TWRP
         uses: actions/upload-artifact@v4
         with:
-          name: twrp-3.7.0-vivo-y67-ready
-          path: ~/patch_twrp/twrp-3.7.0-vivo-y67.img
+          name: twrp-3.7.0-vivo-y67-safe
+          path: ~/patch_twrp/twrp-3.7.0-y67-safe.img
