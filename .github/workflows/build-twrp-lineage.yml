@@ -109,15 +109,22 @@ jobs:
           lunch omni_y67-eng
           mka recoveryimage -j$(nproc --all)
 
-      - name: Patch cmdline and sign recovery.img with AVBv1
+            - name: Patch cmdline and sign recovery.img with AVBv1
         run: |
           cd ~/twrp
           export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
           export PATH=$JAVA_HOME/bin:~/twrp/out/host/linux-x86/bin:$PATH
+          export LC_ALL=C
+          export ALLOW_MISSING_DEPENDENCIES=true
+
+          # Bangun unpackbootimg dan BootSignature terlebih dahulu
+          source build/envsetup.sh
+          lunch omni_y67-eng
+          mka unpackbootimg BootSignature -j$(nproc --all)
 
           OUT_DIR=~/twrp/out/target/product/y67
           WORK_DIR=~/twrp/repack_work
-          mkdir -p "$WORK_DIR"
+          mkdir -p "$WORK_DIR" "$WORK_DIR/verify_check"
 
           # 1. Bongkar recovery.img untuk mengambil kernel, ramdisk, dan offset asli
           unpackbootimg -i "$OUT_DIR/recovery.img" -o "$WORK_DIR"
@@ -157,13 +164,6 @@ jobs:
           VERITY_PK8=~/twrp/build/target/product/security/verity.pk8
           VERITY_PEM=~/twrp/build/target/product/security/verity.x509.pem
 
-          if [ ! -f "$BOOT_SIGNER" ]; then
-            echo "Building BootSignature..."
-            source build/envsetup.sh
-            lunch omni_y67-eng
-            mka BootSignature
-          fi
-
           java -Xmx512M -jar "$BOOT_SIGNER" \
             /recovery \
             "$WORK_DIR/recovery-unsigned.img" \
@@ -177,6 +177,7 @@ jobs:
           echo "=== Verifying Boot Image Header ==="
           unpackbootimg -i "$OUT_DIR/recovery.img" -o "$WORK_DIR/verify_check"
           cat "$WORK_DIR/verify_check/recovery.img-cmdline"
+          echo ""
           ls -lh "$OUT_DIR/recovery.img"
 
       - name: Upload recovery.img
