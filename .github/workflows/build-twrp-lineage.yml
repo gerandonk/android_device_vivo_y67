@@ -109,7 +109,7 @@ jobs:
           lunch omni_y67-eng
           mka recoveryimage -j$(nproc --all)
 
-            - name: Patch cmdline and sign recovery.img with AVBv1
+      - name: Patch cmdline and sign recovery.img with AVBv1
         run: |
           cd ~/twrp
           export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
