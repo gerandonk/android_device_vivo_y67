@@ -69,6 +69,9 @@ jobs:
 
           # Hapus folder modul ROM (Wi-Fi/MTK, RIL, Fingerprint, Bluetooth) yang membutuhkan source ROM penuh
           rm -rf mtk bluetooth fingerprint ril
+		  
+		  # Perbaiki versi SELinux policy agar tidak error saat build
+          sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/twrp/device/vivo/y67/BoardConfig.mk
 
           # Ubah inherit-product menjadi inherit-product-if-exists di device.mk
           sed -i 's/\$(call inherit-product,/\$(call inherit-product-if-exists,/g' device.mk
