@@ -60,7 +60,7 @@ jobs:
 
       - name: Clone Itsuwarii device tree and adapt product makefiles
         run: |
-          git cloneh ttps://github.com/Itsuwarii/android_device_vivo_y67.git -b main ~/twrp/device/vivo/y67
+          git clone https://github.com/Itsuwarii/android_device_vivo_y67.git -b main ~/twrp/device/vivo/y67
           cd ~/twrp/device/vivo/y67
 
           # Hapus file khusus LineageOS agar tidak bentrok dengan manifest OmniROM
