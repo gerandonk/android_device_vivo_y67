@@ -67,6 +67,11 @@ jobs:
           rm -f lineage.dependencies lineage.mk vendorsetup.sh
           echo "[]" > omni.dependencies
 
+          # Ubah inherit-product menjadi inherit-product-if-exists di device.mk
+          # Ini mencegah error akibat file ROM (seperti gps_us_supl.mk atau vendor blobs) yang tidak ada di TWRP
+          sed -i 's/\$(call inherit-product,/\$(call inherit-product-if-exists,/g' device.mk
+          sed -i 's/^-include vendor\/vivo/#-include vendor\/vivo/g' BoardConfig.mk
+
           # Buat omni_y67.mk untuk mengarah ke device.mk bawaan Itsuwarii
           cat << 'EOF' > omni_y67.mk
           $(call inherit-product, $(SRC_TARGET_DIR)/product/embedded.mk)
