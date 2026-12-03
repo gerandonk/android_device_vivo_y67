@@ -60,20 +60,22 @@ jobs:
 
       - name: Clone Itsuwarii device tree and adapt product makefiles
         run: |
-          git clone https://github.com/Itsuwarii/android_device_vivo_y67.git -b main ~/twrp/device/vivo/y67
+          git clone https://github.com -b main ~/twrp/device/vivo/y67
           cd ~/twrp/device/vivo/y67
 
           # Hapus file khusus LineageOS agar tidak bentrok dengan manifest OmniROM
           rm -f lineage.dependencies lineage.mk vendorsetup.sh
           echo "[]" > omni.dependencies
 
-          # Hapus folder modul ROM (Wi-Fi/MTK, RIL, Fingerprint, Bluetooth) yang membutuhkan source ROM penuh
-          rm -rf mtk bluetooth fingerprint ril
+          # Hapus folder modul ROM dan sepolicy ROM yang memicu unknown type di TWRP
+          rm -rf mtk bluetooth fingerprint ril sepolicy
+
+          # Nonaktifkan pemanggilan sepolicy dan vendor di BoardConfig.mk
+          sed -i 's/^-include vendor\/vivo/#-include vendor\/vivo/g' BoardConfig.mk
+          sed -i 's/^BOARD_SEPOLICY_DIRS/#BOARD_SEPOLICY_DIRS/g' BoardConfig.mk
 
           # Ubah inherit-product menjadi inherit-product-if-exists di device.mk
           sed -i 's/\$(call inherit-product,/\$(call inherit-product-if-exists,/g' device.mk
-          sed -i 's/^-include vendor\/vivo/#-include vendor\/vivo/g' BoardConfig.mk
-          sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/twrp/device/vivo/y67/BoardConfig.mk
 
           # Buat omni_y67.mk untuk mengarah ke device.mk bawaan Itsuwarii
           cat << 'EOF' > omni_y67.mk
@@ -91,7 +93,6 @@ jobs:
           PRODUCT_MAKEFILES := \
               $(LOCAL_DIR)/omni_y67.mk
           EOF
-
 
       - name: Build recovery
         run: |
