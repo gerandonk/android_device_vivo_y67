@@ -73,11 +73,11 @@ jobs:
           # Nonaktifkan pemanggilan sepolicy dan vendor di BoardConfig.mk
           sed -i 's/^-include vendor\/vivo/#-include vendor\/vivo/g' BoardConfig.mk
           sed -i 's/^BOARD_SEPOLICY_DIRS/#BOARD_SEPOLICY_DIRS/g' BoardConfig.mk
-		  
-		  # Ubah inherit-product menjadi inherit-product-if-exists di device.mk
-		  sed -i 's/\$(call inherit-product,/\$(call inherit-product-if-exists,/g' device.mk
-		  
-		  # Perbaiki versi SELinux policy agar tidak error saat build
+          
+          # Ubah inherit-product menjadi inherit-product-if-exists di device.mk
+          sed -i 's/\$(call inherit-product,/\$(call inherit-product-if-exists,/g' device.mk
+          
+          # Perbaiki versi SELinux policy agar tidak error saat build
           sed -i 's/POLICYVERS := 29/POLICYVERS := 30/g' ~/twrp/device/vivo/y67/BoardConfig.mk
 
           # Buat omni_y67.mk untuk mengarah ke device.mk bawaan Itsuwarii
