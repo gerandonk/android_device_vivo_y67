@@ -67,8 +67,10 @@ jobs:
           rm -f lineage.dependencies lineage.mk vendorsetup.sh
           echo "[]" > omni.dependencies
 
+          # Hapus folder modul ROM (Wi-Fi/MTK, RIL, Fingerprint, Bluetooth) yang membutuhkan source ROM penuh
+          rm -rf mtk bluetooth fingerprint ril
+
           # Ubah inherit-product menjadi inherit-product-if-exists di device.mk
-          # Ini mencegah error akibat file ROM (seperti gps_us_supl.mk atau vendor blobs) yang tidak ada di TWRP
           sed -i 's/\$(call inherit-product,/\$(call inherit-product-if-exists,/g' device.mk
           sed -i 's/^-include vendor\/vivo/#-include vendor\/vivo/g' BoardConfig.mk
 
@@ -88,6 +90,7 @@ jobs:
           PRODUCT_MAKEFILES := \
               $(LOCAL_DIR)/omni_y67.mk
           EOF
+
 
       - name: Build recovery
         run: |
