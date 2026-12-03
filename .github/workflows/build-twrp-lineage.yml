@@ -1,4 +1,4 @@
-name: Build TWRP (Vivo Y67)
+name: Build TWRP (Vivo Y67 - Itsuwarii)
 
 on:
   workflow_dispatch:
@@ -7,6 +7,7 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 350
+
     steps:
       - name: Free up disk space safely
         run: |
@@ -21,16 +22,17 @@ jobs:
           echo "=== Disk space after cleanup ==="
           df -h
 
-      - name: Checkout TWRP branch
-        uses: actions/checkout@v4
-        with:
-          ref: TWRP
-
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bc bison build-essential curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libtinfo5 libsdl1.2-dev libssl-dev libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev openjdk-8-jdk python2 python3
-          sudo ln -sf /usr/bin/python2 /usr/bin/python
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential curl flex g++-multilib gcc-multilib \
+            git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+            lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libtinfo5 \
+            libsdl1.2-dev libssl-dev libxml2-utils lzop pngcrush rsync \
+            schedtool squashfs-tools xsltproc zip zlib1g-dev \
+            openjdk-8-jdk python2 python3
+          sudo ln -sf /usr/bin/python3 /usr/bin/python
           sudo apt-get clean
           sudo rm -rf /var/lib/apt/lists/*
 
@@ -52,17 +54,41 @@ jobs:
           rm -rf ~/twrp/.repo/projects ~/twrp/.repo/project-objects
           df -h
 
-      - name: Add device tree
+      - name: Switch Python to Python 2 for AOSP/TWRP 7.1 build
         run: |
-          mkdir -p ~/twrp/device/vivo/y67
-          cp -r "${{ github.workspace }}/." ~/twrp/device/vivo/y67/
-          rm -rf ~/twrp/device/vivo/y67/.git ~/twrp/device/vivo/y67/.github
-          [ ! -f ~/twrp/device/vivo/y67/device.mk ] && cp ~/twrp/device/vivo/y67/device_y67.mk ~/twrp/device/vivo/y67/device.mk
-          echo "[]" > ~/twrp/device/vivo/y67/omni.dependencies
+          sudo ln -sf /usr/bin/python2 /usr/bin/python
+
+      - name: Clone Itsuwarii device tree and adapt product makefiles
+        run: |
+          git clone https://github.com/Itsuwarii/android_device_vivo_y67.git -b main ~/twrp/device/vivo/y67
+          cd ~/twrp/device/vivo/y67
+
+          # Hapus file khusus LineageOS agar tidak bentrok dengan manifest OmniROM
+          rm -f lineage.dependencies lineage.mk vendorsetup.sh
+          echo "[]" > omni.dependencies
+
+          # Buat omni_y67.mk untuk mengarah ke device.mk bawaan Itsuwarii
+          cat << 'EOF' > omni_y67.mk
+          $(call inherit-product, $(SRC_TARGET_DIR)/product/embedded.mk)
+          $(call inherit-product, device/vivo/y67/device.mk)
+          PRODUCT_NAME := omni_y67
+          PRODUCT_DEVICE := y67
+          PRODUCT_BRAND := vivo
+          PRODUCT_MODEL := vivo Y67
+          PRODUCT_MANUFACTURER := vivo
+          EOF
+
+          # Daftarkan produk ke AndroidProducts.mk
+          cat << 'EOF' > AndroidProducts.mk
+          PRODUCT_MAKEFILES := \
+              $(LOCAL_DIR)/omni_y67.mk
+          EOF
 
       - name: Build recovery
         run: |
           cd ~/twrp
+          export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+          export PATH=$JAVA_HOME/bin:$PATH
           export LC_ALL=C
           export ALLOW_MISSING_DEPENDENCIES=true
           export USE_CCACHE=0
