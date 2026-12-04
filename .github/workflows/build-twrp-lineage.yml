@@ -111,13 +111,13 @@ jobs:
 
       - name: Patch cmdline and sign recovery.img with AVBv1 using magiskboot
         run: |
+          set -e
           WORK_DIR=~/twrp/magisk_work
           OUT_IMG=~/twrp/out/target/product/y67/recovery.img
           mkdir -p "$WORK_DIR" && cd "$WORK_DIR"
 
-          # 1. Unduh Magisk terbaru dan ekstrak biner magiskboot (x86_64)
-          MAGISK_URL=$(curl -s https://github.com/topjohnwu/Magisk/releases/download/v26.4/Magisk-v26.4.apk | grep "browser_download_url.*\.apk" | cut -d '"' -f 4)
-          curl -L "$MAGISK_URL" -o magisk.apk
+          # 1. Unduh Magisk APK langsung (tanpa GitHub API agar bebas rate limit)
+          curl -fL "https://github.com/topjohnwu/Magisk/releases/download/v26.4/Magisk-v26.4.apk" -o magisk.apk
           unzip -j magisk.apk "lib/x86_64/libmagiskboot.so" -d .
           mv libmagiskboot.so magiskboot
           chmod +x magiskboot
@@ -143,6 +143,7 @@ jobs:
           ./magiskboot verify recovery-patched.img
           cp recovery-patched.img "$OUT_IMG"
           ls -lh "$OUT_IMG"
+
 
       - name: Upload recovery.img
         uses: actions/upload-artifact@v4
