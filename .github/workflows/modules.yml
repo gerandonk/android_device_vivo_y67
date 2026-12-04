@@ -75,12 +75,12 @@ jobs:
           source build/envsetup.sh
           lunch lineage_y67-userdebug
 
-          # Kompilasi modul RIL (Dual SIM) + Audio Server + Media/Video Recording (Stagefright & Camera)
+          # Kompilasi modul RIL (Dual SIM) + Audio Server (libmedia) + Media/Video Recording (Stagefright & Camera)
           mka -j$(nproc --all) \
             telephony-common \
             audioserver \
             mediaserver \
-            libaudioclient \
+            libmedia \
             libaudioflinger \
             libstagefright \
             libcameraservice
@@ -96,7 +96,7 @@ jobs:
 
           # 2. Audio & Video Recording Binaries/Libs (32-bit & 64-bit)
           cp "$OUT_PROD/bin/audioserver" "$OUT_PROD/bin/mediaserver" "$PKG/bin/" 2>/dev/null || true
-          for lib in libaudioclient.so libaudioflinger.so libstagefright.so libcameraservice.so; do
+          for lib in libmedia.so libaudioflinger.so libstagefright.so libcameraservice.so; do
             [ -f "$OUT_PROD/lib/$lib" ] && cp "$OUT_PROD/lib/$lib" "$PKG/lib/"
             [ -f "$OUT_PROD/lib64/$lib" ] && cp "$OUT_PROD/lib64/$lib" "$PKG/lib64/"
           done
