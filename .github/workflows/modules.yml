@@ -1,4 +1,4 @@
-name: Build Audio HAL & RIL Modules (Vivo Y67)
+name: Build Fixes (Audio, Video Rec & Dual SIM RIL) - Vivo Y67
 
 on:
   workflow_dispatch:
@@ -44,7 +44,6 @@ jobs:
           mkdir -p ~/rom && cd ~/rom
           repo init --depth=1 -u https://github.com/LineageOS/android.git -b cm-14.1
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
-          # Hapus folder git internal untuk menghemat ruang disk runner
           rm -rf ~/rom/.repo/projects ~/rom/.repo/project-objects
           df -h
 
@@ -52,20 +51,20 @@ jobs:
         run: |
           sudo ln -sf /usr/bin/python2 /usr/bin/python
 
-      - name: Clone Device & Vendor Trees and Apply Patches
+      - name: Clone Device & Vendor Trees and Apply All Patches
         run: |
-          # Clone device tree (branch main) dan vendor tree (branch android-7.1)
           git clone https://github.com/Itsuwarii/android_device_vivo_y67.git -b main ~/rom/device/vivo/y67
           git clone https://github.com/Itsuwarii/android_vendor_vivo_y67.git -b android-7.1 ~/rom/vendor/vivo/y67
 
-          # Terapkan patch dari device tree Itsuwarii (termasuk patch RIL/Telephony & Audio)
+          echo "=== Menerapkan Patch dari Device Tree Itsuwarii ==="
           if [ -d ~/rom/device/vivo/y67/patches ]; then
+            ls -la ~/rom/device/vivo/y67/patches
             for sh_file in ~/rom/device/vivo/y67/patches/*.sh; do
               [ -f "$sh_file" ] && (cd ~/rom && bash "$sh_file") || true
             done
           fi
 
-      - name: Compile Audio HAL, RIL, and Configs
+      - name: Compile RIL, Audio, and Media/Video Libraries
         run: |
           cd ~/rom
           export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
@@ -76,30 +75,43 @@ jobs:
           source build/envsetup.sh
           lunch lineage_y67-userdebug
 
-          echo "=== Daftar Modul di Device Tree ==="
-          grep -rn "LOCAL_MODULE" device/vivo/y67/ || true
+          # Kompilasi modul RIL (Dual SIM) + Audio Server + Media/Video Recording (Stagefright & Camera)
+          mka -j$(nproc --all) \
+            telephony-common \
+            audioserver \
+            mediaserver \
+            libaudioclient \
+            libaudioflinger \
+            libstagefright \
+            libcameraservice
 
-          # Kompilasi RIL (telephony-common) dan modul Audio HAL
-          mka telephony-common audio.primary.mt6750 audio.a2dp.default audio.usb.default audio.r_submix.default -j$(nproc --all)
-
-      - name: Collect Compiled Modules & Audio Configs
+      - name: Package Fix Files (System Structure)
         run: |
-          mkdir -p ~/output_modules/lib_hw ~/output_modules/lib64_hw ~/output_modules/framework ~/output_modules/etc
+          OUT_PROD=~/rom/out/target/product/y67/system
+          PKG=~/fix_y67_los14/system
+          mkdir -p "$PKG/framework" "$PKG/bin" "$PKG/lib" "$PKG/lib64" "$PKG/etc"
 
-          # Salin file .so Audio HAL (32-bit & 64-bit)
-          find ~/rom/out/target/product/y67/system/lib/hw/ -name "*audio*.so" -exec cp {} ~/output_modules/lib_hw/ \; 2>/dev/null || true
-          find ~/rom/out/target/product/y67/system/lib64/hw/ -name "*audio*.so" -exec cp {} ~/output_modules/lib64_hw/ \; 2>/dev/null || true
+          # 1. RIL Fix (Dual SIM)
+          cp "$OUT_PROD/framework/telephony-common.jar" "$PKG/framework/"
 
-          # Salin telephony-common.jar untuk RIL
-          cp ~/rom/out/target/product/y67/system/framework/telephony-common.jar ~/output_modules/framework/ 2>/dev/null || true
+          # 2. Audio & Video Recording Binaries/Libs (32-bit & 64-bit)
+          cp "$OUT_PROD/bin/audioserver" "$OUT_PROD/bin/mediaserver" "$PKG/bin/" 2>/dev/null || true
+          for lib in libaudioclient.so libaudioflinger.so libstagefright.so libcameraservice.so; do
+            [ -f "$OUT_PROD/lib/$lib" ] && cp "$OUT_PROD/lib/$lib" "$PKG/lib/"
+            [ -f "$OUT_PROD/lib64/$lib" ] && cp "$OUT_PROD/lib64/$lib" "$PKG/lib64/"
+          done
 
-          # Salin konfigurasi audio/recording dari device tree
-          cp ~/rom/device/vivo/y67/configs/*audio* ~/output_modules/etc/ 2>/dev/null || true
+          # 3. Configs Audio, Media & Camera dari Device Tree Itsuwarii
+          cp ~/rom/device/vivo/y67/configs/* "$PKG/etc/" 2>/dev/null || true
 
-          ls -lhR ~/output_modules/
+          # 4. Sertakan Vendor Proprietary Audio/Camera/RIL Blobs dari Itsuwarii
+          cp -rn ~/rom/vendor/vivo/y67/proprietary/* "$PKG/" 2>/dev/null || true
 
-      - name: Upload Compiled Modules
+          echo "=== Struktur File Fix Siap Pakai ==="
+          find ~/fix_y67_los14 -maxdepth 3
+
+      - name: Upload Fix Package
         uses: actions/upload-artifact@v4
         with:
-          name: vivo-y67-hal-ril-modules
-          path: ~/output_modules/
+          name: vivo-y67-los14-audio-video-ril-fix
+          path: ~/fix_y67_los14/
