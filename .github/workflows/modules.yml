@@ -1,0 +1,105 @@
+name: Build Audio HAL & RIL Modules (Vivo Y67)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Free up disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          sudo apt-get clean
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential curl flex g++-multilib gcc-multilib \
+            git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+            lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libtinfo5 \
+            libsdl1.2-dev libssl-dev libxml2-utils lzop pngcrush rsync \
+            schedtool squashfs-tools xsltproc zip zlib1g-dev \
+            openjdk-8-jdk python2 python3
+          sudo ln -sf /usr/bin/python3 /usr/bin/python
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+
+      - name: Setup git and repo tool
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+          mkdir -p ~/bin
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+x ~/bin/repo
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Sync LineageOS 14.1 source (Shallow)
+        run: |
+          mkdir -p ~/rom && cd ~/rom
+          repo init --depth=1 -u https://github.com/LineageOS/android.git -b cm-14.1
+          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
+          # Hapus folder git internal untuk menghemat ruang disk runner
+          rm -rf ~/rom/.repo/projects ~/rom/.repo/project-objects
+          df -h
+
+      - name: Switch to Python 2 for Android 7.1 build
+        run: |
+          sudo ln -sf /usr/bin/python2 /usr/bin/python
+
+      - name: Clone Device & Vendor Trees and Apply Patches
+        run: |
+          # Clone device tree (branch main) dan vendor tree (branch android-7.1)
+          git clone https://github.com/Itsuwarii/android_device_vivo_y67.git -b main ~/rom/device/vivo/y67
+          git clone https://github.com/Itsuwarii/android_vendor_vivo_y67.git -b android-7.1 ~/rom/vendor/vivo/y67
+
+          # Terapkan patch dari device tree Itsuwarii (termasuk patch RIL/Telephony & Audio)
+          if [ -d ~/rom/device/vivo/y67/patches ]; then
+            for sh_file in ~/rom/device/vivo/y67/patches/*.sh; do
+              [ -f "$sh_file" ] && (cd ~/rom && bash "$sh_file") || true
+            done
+          fi
+
+      - name: Compile Audio HAL, RIL, and Configs
+        run: |
+          cd ~/rom
+          export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+          export PATH=$JAVA_HOME/bin:$PATH
+          export LC_ALL=C
+          export USE_CCACHE=0
+
+          source build/envsetup.sh
+          lunch lineage_y67-userdebug
+
+          echo "=== Daftar Modul di Device Tree ==="
+          grep -rn "LOCAL_MODULE" device/vivo/y67/ || true
+
+          # Kompilasi RIL (telephony-common) dan modul Audio HAL
+          mka telephony-common audio.primary.mt6750 audio.a2dp.default audio.usb.default audio.r_submix.default -j$(nproc --all)
+
+      - name: Collect Compiled Modules & Audio Configs
+        run: |
+          mkdir -p ~/output_modules/lib_hw ~/output_modules/lib64_hw ~/output_modules/framework ~/output_modules/etc
+
+          # Salin file .so Audio HAL (32-bit & 64-bit)
+          find ~/rom/out/target/product/y67/system/lib/hw/ -name "*audio*.so" -exec cp {} ~/output_modules/lib_hw/ \; 2>/dev/null || true
+          find ~/rom/out/target/product/y67/system/lib64/hw/ -name "*audio*.so" -exec cp {} ~/output_modules/lib64_hw/ \; 2>/dev/null || true
+
+          # Salin telephony-common.jar untuk RIL
+          cp ~/rom/out/target/product/y67/system/framework/telephony-common.jar ~/output_modules/framework/ 2>/dev/null || true
+
+          # Salin konfigurasi audio/recording dari device tree
+          cp ~/rom/device/vivo/y67/configs/*audio* ~/output_modules/etc/ 2>/dev/null || true
+
+          ls -lhR ~/output_modules/
+
+      - name: Upload Compiled Modules
+        uses: actions/upload-artifact@v4
+        with:
+          name: vivo-y67-hal-ril-modules
+          path: ~/output_modules/
