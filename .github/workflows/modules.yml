@@ -72,6 +72,12 @@ jobs:
           export LC_ALL=C
           export USE_CCACHE=0
 
+          # Perbaiki SSL error pada Jack Server dengan mengizinkan kembali TLSv1 dan TLSv1.1 di OpenJDK 8
+          sudo sed -i 's/TLSv1, TLSv1.1,//g' /etc/java-8-openjdk/security/java.security
+
+          # Tambahkan alokasi memori untuk Jack Server agar stabil saat kompilasi Java
+          export JACK_SERVER_VM_ARGUMENTS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4g"
+
           source build/envsetup.sh
           lunch lineage_y67-userdebug
 
