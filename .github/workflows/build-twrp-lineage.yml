@@ -109,76 +109,40 @@ jobs:
           lunch omni_y67-eng
           mka recoveryimage -j$(nproc --all)
 
-      - name: Patch cmdline and sign recovery.img with AVBv1
+      - name: Patch cmdline and sign recovery.img with AVBv1 using magiskboot
         run: |
-          cd ~/twrp
-          export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
-          export PATH=$JAVA_HOME/bin:~/twrp/out/host/linux-x86/bin:$PATH
-          export LC_ALL=C
-          export ALLOW_MISSING_DEPENDENCIES=true
+          WORK_DIR=~/twrp/magisk_work
+          OUT_IMG=~/twrp/out/target/product/y67/recovery.img
+          mkdir -p "$WORK_DIR" && cd "$WORK_DIR"
 
-          # Bangun unpackbootimg dan BootSignature terlebih dahulu
-          source build/envsetup.sh
-          lunch omni_y67-eng
-          mka unpackbootimg BootSignature -j$(nproc --all)
+          # 1. Unduh Magisk terbaru dan ekstrak biner magiskboot (x86_64)
+          MAGISK_URL=$(curl -s https://github.com/topjohnwu/Magisk/releases/download/v26.4/Magisk-v26.4.apk | grep "browser_download_url.*\.apk" | cut -d '"' -f 4)
+          curl -L "$MAGISK_URL" -o magisk.apk
+          unzip -j magisk.apk "lib/x86_64/libmagiskboot.so" -d .
+          mv libmagiskboot.so magiskboot
+          chmod +x magiskboot
 
-          OUT_DIR=~/twrp/out/target/product/y67
-          WORK_DIR=~/twrp/repack_work
-          mkdir -p "$WORK_DIR" "$WORK_DIR/verify_check"
+          # 2. Bongkar recovery.img dan ubah cmdline di header
+          cp "$OUT_IMG" recovery.img
+          ./magiskboot unpack -h recovery.img
+          
+          # Ganti baris cmdline di file header hasil unpack
+          sed -i 's|^cmdline=.*|cmdline=bootopt=64S3,32N2,64N2 androidboot.selinux=permissive product.version=PD1612_D_1.11.54|' header
+          
+          echo "=== Isi Header Baru ==="
+          cat header
 
-          # 1. Bongkar recovery.img untuk mengambil kernel, ramdisk, dan offset asli
-          unpackbootimg -i "$OUT_DIR/recovery.img" -o "$WORK_DIR"
+          # 3. Bungkus ulang recovery.img
+          ./magiskboot repack recovery.img recovery-patched.img
 
-          KERNEL="$WORK_DIR/recovery.img-zImage"
-          RAMDISK="$WORK_DIR/recovery.img-ramdisk.gz"
-          BASE=$(cat "$WORK_DIR/recovery.img-base")
-          PAGESIZE=$(cat "$WORK_DIR/recovery.img-pagesize")
-          KERNEL_OFFSET=$(cat "$WORK_DIR/recovery.img-kerneloff")
-          RAMDISK_OFFSET=$(cat "$WORK_DIR/recovery.img-ramdiskoff")
-          SECOND_OFFSET=$(cat "$WORK_DIR/recovery.img-secondoff")
-          TAGS_OFFSET=$(cat "$WORK_DIR/recovery.img-tagsoff")
-          OS_VERSION=$(cat "$WORK_DIR/recovery.img-osversion" 2>/dev/null || echo "")
-          OS_PATCH_LEVEL=$(cat "$WORK_DIR/recovery.img-oslevel" 2>/dev/null || echo "")
+          # 4. Tandatangani dengan format AVBv1 (/recovery)
+          ./magiskboot sign recovery-patched.img /recovery
 
-          # Susun argumen opsional OS version/patch level jika ada di header asli
-          EXTRA_ARGS=""
-          [ -n "$OS_VERSION" ] && EXTRA_ARGS="$EXTRA_ARGS --os_version $OS_VERSION"
-          [ -n "$OS_PATCH_LEVEL" ] && EXTRA_ARGS="$EXTRA_ARGS --os_patch_level $OS_PATCH_LEVEL"
-
-          # 2. Bungkus ulang dengan cmdline yang Anda butuhkan
-          mkbootimg \
-            --kernel "$KERNEL" \
-            --ramdisk "$RAMDISK" \
-            --cmdline "bootopt=64S3,32N2,64N2 androidboot.selinux=permissive product.version=PD1612_D_1.11.54" \
-            --base "$BASE" \
-            --pagesize "$PAGESIZE" \
-            --kernel_offset "$KERNEL_OFFSET" \
-            --ramdisk_offset "$RAMDISK_OFFSET" \
-            --second_offset "$SECOND_OFFSET" \
-            --tags_offset "$TAGS_OFFSET" \
-            $EXTRA_ARGS \
-            --output "$WORK_DIR/recovery-unsigned.img"
-
-          # 3. Tandatangani image dengan AVBv1 (Verified Boot 1.0)
-          BOOT_SIGNER=~/twrp/out/host/linux-x86/framework/BootSignature.jar
-          VERITY_PK8=~/twrp/build/target/product/security/verity.pk8
-          VERITY_PEM=~/twrp/build/target/product/security/verity.x509.pem
-
-          java -Xmx512M -jar "$BOOT_SIGNER" \
-            /recovery \
-            "$WORK_DIR/recovery-unsigned.img" \
-            "$VERITY_PK8" \
-            "$VERITY_PEM" \
-            "$OUT_DIR/recovery.img"
-
-          # Verifikasi hasil tanda tangan AVBv1 dan header cmdline
+          # 5. Verifikasi tanda tangan AVBv1 dan timpa recovery.img output
           echo "=== Verifying AVBv1 Signature ==="
-          java -Xmx512M -jar "$BOOT_SIGNER" -verify "$OUT_DIR/recovery.img"
-          echo "=== Verifying Boot Image Header ==="
-          unpackbootimg -i "$OUT_DIR/recovery.img" -o "$WORK_DIR/verify_check"
-          cat "$WORK_DIR/verify_check/recovery.img-cmdline"
-          echo ""
-          ls -lh "$OUT_DIR/recovery.img"
+          ./magiskboot verify recovery-patched.img
+          cp recovery-patched.img "$OUT_IMG"
+          ls -lh "$OUT_IMG"
 
       - name: Upload recovery.img
         uses: actions/upload-artifact@v4
